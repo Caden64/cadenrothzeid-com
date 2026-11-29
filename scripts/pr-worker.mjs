@@ -22,11 +22,16 @@ async function copyAssets(source, destination) {
   if (relative(resolve(source), await realpath(source)) !== "" || !(await lstat(source)).isDirectory()) {
     throw new Error("The asset root must be a directory without symlink components.");
   }
+  const wellKnownDirectory = join(source, ".well-known");
   async function copyDirectory(from, to) {
     await mkdir(to);
     for (const entry of await readdir(from, { withFileTypes: true })) {
       const name = entry.name;
-      if (name.startsWith(".") || /^(?:_worker\.js|_routes\.json|_redirects|_headers|wrangler\.(?:toml|jsonc?)|node_modules)$/i.test(name)) {
+      const securityFile = from === wellKnownDirectory && name === "security.txt" && entry.isFile();
+      const securityDirectory = from === source && name === ".well-known" && entry.isDirectory();
+      const controlFile = /^(?:_worker\.js|_routes\.json|_redirects|_headers|wrangler\.(?:toml|jsonc?)|node_modules)$/i.test(name);
+      if (controlFile || (name.startsWith(".") && !securityDirectory) ||
+          (from === wellKnownDirectory && !securityFile)) {
         throw new Error(`Unexpected control file in the asset directory: ${JSON.stringify(name)}`);
       }
       const path = join(from, name);

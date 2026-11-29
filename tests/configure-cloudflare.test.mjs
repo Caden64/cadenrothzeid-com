@@ -132,8 +132,12 @@ const legacyAbsent = () => [success([]), success([]), Response.json({ success: f
 
 test("PR deploy protects all preview URLs before attaching the preview-only domain and publishing", async t => {
   const calls = mockCloudflare(t, [...nativePrerequisites(), success([]), success({}), success({}), ...legacyAbsent()], { PROTECT_PRODUCTION: "false" });
+  const source = await assetDirectory(t);
+  const securityText = "Contact: mailto:security@example.com\n";
+  await mkdir(join(source, ".well-known"));
+  await writeFile(join(source, ".well-known", "security.txt"), securityText);
   let staged;
-  await deployPreview("17", await assetDirectory(t), async (directory, number) => {
+  await deployPreview("17", source, async (directory, number) => {
     staged = directory;
     assert.equal(number, "17");
     assert.equal(calls[4].body.domain, "*.previews.rothzeid.com");
@@ -145,6 +149,7 @@ test("PR deploy protects all preview URLs before attaching the preview-only doma
     assert.deepEqual(worker.previews, {});
     assert.equal(worker.routes, undefined);
     assert.equal(await readFile(join(directory, worker.assets.directory, "index.html"), "utf8"), "<h1>PR preview</h1>");
+    assert.equal(await readFile(join(directory, worker.assets.directory, ".well-known", "security.txt"), "utf8"), securityText);
   });
   assert.ok(calls.filter(c => c.method === "DELETE").every(c => !c.pathname.endsWith(config.env.production.name)));
   await assert.rejects(readFile(join(staged, "wrangler.json")), { code: "ENOENT" });
@@ -174,6 +179,30 @@ test("PR deploy rejects Cloudflare control files before calling Cloudflare", asy
   const source = await assetDirectory(t);
   await writeFile(join(source, "_worker.js"), "");
   await assert.rejects(deployPreview("17", source), /control file/);
+  assert.equal(calls.length, 0);
+});
+
+test("PR deploy limits the hidden asset exception to a root .well-known/security.txt file", async t => {
+  const calls = mockCloudflare(t, []);
+
+  const hiddenFile = await assetDirectory(t);
+  await writeFile(join(hiddenFile, ".well-known"), "");
+  await assert.rejects(deployPreview("17", hiddenFile), /control file.*\.well-known/);
+
+  const nested = await assetDirectory(t);
+  await mkdir(join(nested, "nested", ".well-known"), { recursive: true });
+  await writeFile(join(nested, "nested", ".well-known", "security.txt"), "");
+  await assert.rejects(deployPreview("17", nested), /control file.*\.well-known/);
+
+  const otherFile = await assetDirectory(t);
+  await mkdir(join(otherFile, ".well-known"));
+  await writeFile(join(otherFile, ".well-known", "other.txt"), "");
+  await assert.rejects(deployPreview("17", otherFile), /control file.*other\.txt/);
+
+  const directory = await assetDirectory(t);
+  await mkdir(join(directory, ".well-known", "security.txt"), { recursive: true });
+  await assert.rejects(deployPreview("17", directory), /control file.*security\.txt/);
+
   assert.equal(calls.length, 0);
 });
 
