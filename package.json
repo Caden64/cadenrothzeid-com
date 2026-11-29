@@ -1,0 +1,17 @@
+{
+  "name": "caden-portfolio",
+  "private": true,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "test": "node --test tests/configure-cloudflare.test.mjs",
+    "dev": "wrangler dev --env preview",
+    "check:workers": "wrangler deploy --env preview --dry-run && wrangler deploy --env production --dry-run",
+    "deploy:preview": "node scripts/configure-cloudflare.mjs preview && wrangler deploy --env preview",
+    "deploy:production": "node scripts/configure-cloudflare.mjs production && wrangler deploy --env production"
+  },
+  "devDependencies": {
+    "wrangler": "4.169.1"
+  }
+}
