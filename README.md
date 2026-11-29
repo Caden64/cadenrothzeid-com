@@ -2,4 +2,21 @@
 
 # caden.rothzeid.com
 
-Created in [T3 Code](https://t3.codes).
+Caden Rothzeid’s personal portfolio. The public site is in `portfolio/dist`.
+
+## Add your first project
+
+1. On Windows, double-click `Edit portfolio.cmd`. On any platform with Node.js 22 or newer, you can also run `node portfolio/edit.mjs` from this directory.
+2. Open the editor address printed in the terminal (normally `http://127.0.0.1:4173/edit`).
+3. Choose **Add project**, enter a title and short summary, and save. You can include your role, technical details, tags, an image, and a link to the work.
+4. Choose **Preview portfolio** to see the result. Saving writes to `portfolio/dist/projects.json`. Deploy the updated `portfolio/dist/` directory to your own host when ready.
+
+To use your own project artwork, place the image in `portfolio/dist/images/` and enter its relative path, such as `images/my-project.webp`, in the editor.
+
+## Update your profile
+
+Edit `portfolio/dist/profile.json` to change the introduction, GitHub link, or email. Optional `linkedin` and `resume` fields accept links. For a downloadable résumé, put the PDF in `portfolio/dist/` and use its relative filename.
+
+## Hosting
+
+Deploy `portfolio/dist/` to your static web host. The editor runs locally and lives outside the published directory.
