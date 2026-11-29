@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -269,23 +270,81 @@ test("native cleanup does not retire legacy resources after a deletion failure",
   await assert.rejects(deletePreview("../"), /decimal PR number/);
 });
 
-test("Wrangler publishes a named native preview without deploying production", () => {
-  publishPreview("staged", "17", (executable, args, options) => {
+const previewRecord = {
+  type: "preview",
+  version: 1,
+  worker_name: config.env.production.name,
+  preview_name: "pr-17",
+  preview_id: "preview-id",
+  deployment_id: "deployment-id",
+  preview_urls: ["https://pr-17.previews.rothzeid.com"],
+  deployment_urls: ["https://abc-pr-17.previews.rothzeid.com"],
+};
+
+function previewOutput(...records) {
+  return records.map(record => JSON.stringify(record)).join("\r\n") + "\r\n";
+}
+
+test("Wrangler publishes a named native preview even when stdout includes asset progress", async () => {
+  const paths = [];
+  const execute = (executable, args, options) => {
     assert.equal(executable, process.execPath);
     assert.deepEqual(args.slice(1), ["preview", "--name", "pr-17", "--ignore-base-config", "--json", "--config", "wrangler.json"]);
     assert.equal(options.cwd, "staged");
-    return JSON.stringify({ preview: { urls: ["https://pr-17.previews.rothzeid.com"] }, deployment: { urls: ["https://abc-pr-17.previews.rothzeid.com"] } });
-  });
+    const path = options.env.WRANGLER_OUTPUT_FILE_PATH;
+    assert.equal(existsSync(path), false);
+    paths.push(path);
+    writeFileSync(path, previewOutput({ type: "session", version: 1 }, previewRecord));
+    return '🌀 Building list of assets...\n{"preview":{"urls":[]}}';
+  };
+  await publishPreview("staged", "17", execute);
+  await publishPreview("staged", "17", execute);
+  assert.notEqual(paths[0], paths[1]);
+  assert.ok(paths.every(path => !existsSync(path)));
 });
 
-test("publishing requires the expected private URL before legacy cleanup", () => {
-  for (const urls of [[], ["https://pr-17.previews.rothzeid.com", "https://other.workers.dev"]]) {
-    assert.throws(() => publishPreview("staged", "17", () => JSON.stringify({ preview: { urls } })), /Preview URL is not ready/);
+test("publishing rejects invalid Wrangler records and removes temporary output", async () => {
+  for (const records of [
+    [{ type: "session" }],
+    [previewRecord, previewRecord],
+    [{ ...previewRecord, version: 2 }],
+    [{ ...previewRecord, worker_name: "different-worker" }],
+    [{ ...previewRecord, preview_name: "pr-18" }],
+    [{ ...previewRecord, deployment_id: "" }],
+    [{ ...previewRecord, deployment_urls: [42] }],
+  ]) {
+    let outputPath;
+    await assert.rejects(publishPreview("staged", "17", (_, _args, options) => {
+      outputPath = options.env.WRANGLER_OUTPUT_FILE_PATH;
+      writeFileSync(outputPath, previewOutput(...records));
+    }), /Expected one Wrangler preview record/);
+    assert.equal(existsSync(outputPath), false);
+  }
+});
+
+test("publishing requires readable Wrangler JSONL output", async () => {
+  for (const output of [undefined, "{invalid JSONL}"]) {
+    await assert.rejects(publishPreview("staged", "17", (_, _args, options) => {
+      if (output !== undefined) writeFileSync(options.env.WRANGLER_OUTPUT_FILE_PATH, output);
+      return JSON.stringify(previewRecord);
+    }), /Could not read Wrangler preview output/);
+  }
+});
+
+test("publishing requires the expected private URL before legacy cleanup", async () => {
+  for (const record of [
+    { ...previewRecord, preview_urls: [] },
+    { ...previewRecord, deployment_urls: ["https://other.workers.dev"] },
+    { ...previewRecord, deployment_urls: ["http://abc-pr-17.previews.rothzeid.com"] },
+  ]) {
+    await assert.rejects(publishPreview("staged", "17", (_, _args, options) => {
+      writeFileSync(options.env.WRANGLER_OUTPUT_FILE_PATH, previewOutput(record));
+    }), /Preview URL is not ready/);
   }
 });
 
 test("failed upload leaves the old PR Worker in place", async t => {
   const calls = mockCloudflare(t, [...nativePrerequisites(), success([]), success({}), success({})]);
-  await assert.rejects(deployPreview("17", await assetDirectory(t), () => { throw new Error("Upload failed"); }), /Upload failed/);
+  await assert.rejects(deployPreview("17", await assetDirectory(t), async () => { throw new Error("Upload failed"); }), /Upload failed/);
   assert.ok(calls.every(c => c.method !== "DELETE"));
 });

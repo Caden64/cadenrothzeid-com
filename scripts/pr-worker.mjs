@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFile, lstat, mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -62,20 +62,49 @@ async function workerDomain({ host, worker }) {
   return atHost.result[0];
 }
 
-export function publishPreview(directory, number, execute = execFileSync) {
+async function readPreviewRecord(path, name) {
+  let records;
+  try {
+    records = (await readFile(path, "utf8")).trim().split(/\r?\n/).map(line => JSON.parse(line));
+  } catch (cause) {
+    throw new Error(`Could not read Wrangler preview output for ${name}.`, { cause });
+  }
+  const previews = records.filter(record => record?.type === "preview");
+  const [record] = previews;
+  if (previews.length !== 1 || record.version !== 1 ||
+      record.worker_name !== base.env.production.name || record.preview_name !== name ||
+      ![record.preview_id, record.deployment_id].every(id => typeof id === "string" && /^[a-z0-9-]+$/i.test(id)) ||
+      ![record.preview_urls, record.deployment_urls].every(urls =>
+        Array.isArray(urls) && urls.every(url => typeof url === "string"))) {
+    throw new Error("Expected one Wrangler preview record for the selected Worker and PR.");
+  }
+  return record;
+}
+
+export async function publishPreview(directory, number, execute = execFileSync) {
   const wrangler = fileURLToPath(new URL("../node_modules/wrangler/bin/wrangler.js", import.meta.url));
   preview(number);
-  const output = execute(process.execPath, [wrangler, "preview", "--name", `pr-${number}`, "--ignore-base-config", "--json", "--config", "wrangler.json"], {
-    cwd: directory, stdio: ["ignore", "pipe", "inherit"], encoding: "utf8",
-  });
-  const result = JSON.parse(output);
-  const expected = `https://pr-${number}.${previewDomain}`;
-  const urls = [...(result.preview?.urls ?? []), ...(result.deployment?.urls ?? [])];
-  if (!result.preview?.urls?.includes(expected) || urls.some(url => {
-    const parsed = new URL(url);
-    return parsed.protocol !== "https:" || !parsed.hostname.endsWith(`.${previewDomain}`);
-  })) {
-    throw new Error("Preview URL is not ready or an unexpected host is enabled. Keeping the legacy preview; retry after domain provisioning.");
+  const name = `pr-${number}`;
+  const outputDirectory = await mkdtemp(join(tmpdir(), "portfolio-wrangler-"));
+  try {
+    const outputPath = join(outputDirectory, "preview.jsonl");
+    execute(process.execPath, [wrangler, "preview", "--name", name, "--ignore-base-config", "--json", "--config", "wrangler.json"], {
+      cwd: directory,
+      env: { ...process.env, WRANGLER_OUTPUT_FILE_PATH: outputPath },
+      // Wrangler can print asset progress on stdout even with --json.
+      stdio: ["ignore", "ignore", "inherit"],
+    });
+    const record = await readPreviewRecord(outputPath, name);
+    const expected = `https://${name}.${previewDomain}`;
+    const urls = [...record.preview_urls, ...record.deployment_urls];
+    if (!record.preview_urls.includes(expected) || urls.some(url => {
+      const parsed = new URL(url);
+      return parsed.protocol !== "https:" || !parsed.hostname.endsWith(`.${previewDomain}`);
+    })) {
+      throw new Error("Preview URL is not ready or an unexpected host is enabled. Keeping the legacy preview; retry after domain provisioning.");
+    }
+  } finally {
+    await rm(outputDirectory, { recursive: true, force: true });
   }
 }
 
