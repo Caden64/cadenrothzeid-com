@@ -1,6 +1,7 @@
 // Reconcile Access before Wrangler publishes the environment's custom domain.
-import config from "../wrangler.json" with { type: "json" };
-import { pathToFileURL } from "node:url";
+import config from '../wrangler.json' with { type: 'json' };
+import { pathToFileURL } from 'node:url';
+import { requestJson } from './deployment-api.mjs';
 
 function required(name) {
   const value = process.env[name]?.trim();
@@ -8,112 +9,155 @@ function required(name) {
   return value;
 }
 
-export async function accountRequest(path, method = "GET", body) {
-  const account = encodeURIComponent(required("CLOUDFLARE_ACCOUNT_ID"));
-  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}${path}`, {
-    method,
-    headers: { Authorization: `Bearer ${required("CLOUDFLARE_API_TOKEN")}`, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(30000),
-  });
-  const raw = await response.text();
-  if (!raw && response.ok && method === "DELETE") return;
-  const data = raw && JSON.parse(raw);
-  if (!response.ok || !data.success) {
-    const errors = data?.errors ?? [];
-    throw Object.assign(new Error(`Cloudflare ${method} ${path} failed (${response.status}): ${errors.map(e => e.message).join(", ") || response.statusText}`), {
-      status: response.status, codes: errors.map(e => e.code),
-    });
-  }
-  return data;
+function cloudflareRequest(path, method, body) {
+  return requestJson(
+    `https://api.cloudflare.com/client/v4${path}`,
+    {
+      method,
+      headers: {
+        Authorization: `Bearer ${required('CLOUDFLARE_API_TOKEN')}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    },
+    { service: 'Cloudflare', path, requireSuccess: true },
+  );
+}
+
+export function accountRequest(path, method = 'GET', body) {
+  const account = encodeURIComponent(required('CLOUDFLARE_ACCOUNT_ID'));
+  return cloudflareRequest(`/accounts/${account}${path}`, method, body);
+}
+
+export function zoneRequest(zone, path) {
+  return cloudflareRequest(`/zones/${encodeURIComponent(zone)}${path}`, 'GET');
 }
 
 function allowedEmails() {
-  const addresses = required("ACCESS_ALLOWED_EMAILS").toLowerCase().split(",");
-  const emails = [...new Set(addresses.map(address => address.trim()))].sort();
-  if (emails.some(email => !/^[^@*,\s]+@[^@*,\s]+\.[^@*,\s]+$/.test(email))) {
-    throw new Error("ACCESS_ALLOWED_EMAILS must contain comma-separated email addresses.");
+  const addresses = required('ACCESS_ALLOWED_EMAILS').toLowerCase().split(',');
+  const emails = [...new Set(addresses.map((address) => address.trim()))].sort();
+  if (emails.some((email) => !/^[^@*,\s]+@[^@*,\s]+\.[^@*,\s]+$/.test(email))) {
+    throw new Error('ACCESS_ALLOWED_EMAILS must contain comma-separated email addresses.');
   }
   return emails;
 }
 
-export const previewDomain = "previews.rothzeid.com";
-export const previewAccessName = "Caden portfolio (PR previews)";
+export const previewDomain = 'previews.rothzeid.com';
+export const previewAccessName = 'Caden portfolio (PR previews)';
 
 export async function protectPreviews() {
   // Covers stable PR URLs and immutable deployment URLs. Keep this policy on cleanup.
   await configureAccess(`*.${previewDomain}`, previewAccessName, true);
 }
 
+export function isProductionProtected() {
+  const value = process.env.PROTECT_PRODUCTION || 'true';
+  if (!['true', 'false'].includes(value))
+    throw new Error('PROTECT_PRODUCTION must be true or false.');
+  return value === 'true';
+}
+
 export async function configure(environment) {
-  if (!["preview", "production"].includes(environment)) {
-    throw new Error("Usage: node scripts/configure-cloudflare.mjs preview|production");
+  if (!['preview', 'production'].includes(environment)) {
+    throw new Error('Usage: node scripts/configure-cloudflare.mjs preview|production');
   }
   const settings = { ...config, ...config.env[environment] };
   const domain = settings.routes?.[0];
   const previewRoute = settings.routes?.[1];
-  const validPreviewRoute = environment === "production" && settings.routes?.length === 2 &&
-    previewRoute.pattern === previewDomain && previewRoute.custom_domain === true &&
-    previewRoute.enabled === false && previewRoute.previews_enabled === true;
-  if (settings.workers_dev !== false || settings.preview_urls !== false || settings.route ||
-      (settings.routes?.length !== 1 && !validPreviewRoute) || domain.custom_domain !== true || domain.enabled === false || domain.previews_enabled !== false ||
-      !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(domain.pattern)) {
-    throw new Error("Configure the production hostname and optional preview-only domain; disable alternative deployment URLs.");
+  const validPreviewRoute =
+    environment === 'production' &&
+    settings.routes?.length === 2 &&
+    previewRoute.pattern === previewDomain &&
+    previewRoute.custom_domain === true &&
+    previewRoute.enabled === false &&
+    previewRoute.previews_enabled === true;
+  if (
+    settings.workers_dev !== false ||
+    settings.preview_urls !== false ||
+    settings.route ||
+    (settings.routes?.length !== 1 && !validPreviewRoute) ||
+    domain.custom_domain !== true ||
+    domain.enabled === false ||
+    domain.previews_enabled !== false ||
+    !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(domain.pattern)
+  ) {
+    throw new Error(
+      'Configure the production hostname and optional preview-only domain; disable alternative deployment URLs.',
+    );
   }
   const host = domain.pattern;
 
-  const protectProduction = process.env.PROTECT_PRODUCTION || "true";
-  if (!["true", "false"].includes(protectProduction)) {
-    throw new Error("PROTECT_PRODUCTION must be true or false.");
-  }
-  const protect = environment === "preview" || protectProduction === "true";
+  const protect = environment === 'preview' || isProductionProtected();
   if (validPreviewRoute) await protectPreviews();
   await configureAccess(host, `Caden portfolio (${environment})`, protect);
 }
 
-export async function configureAccess(host, name, protect) {
-  const emails = protect ? allowedEmails() : [];
-  const request = (suffix, method, body) => accountRequest("/access/apps" + suffix, method, body);
-
+export async function findAccessApp(host, name) {
   // Match the app name AND its sole destination before editing or deleting it.
   // Separate path-level apps take precedence over a hostname-wide Access policy.
   let app;
   for (let page = 1; ; page++) {
-    const data = await request(`?per_page=100&page=${page}`);
+    const data = await accountRequest(`/access/apps?per_page=100&page=${page}`);
     for (const candidate of data.result) {
       const destinations = candidate.destinations ?? [];
-      const uris = [candidate.domain, ...(candidate.self_hosted_domains ?? []), ...destinations.map(d => d.uri)].filter(Boolean);
-      const overlaps = uri => {
-        const hostname = uri.split("/")[0];
-        return hostname === host || (host.startsWith("*.") && hostname.endsWith(host.slice(1)));
+      const uris = [
+        candidate.domain,
+        ...(candidate.self_hosted_domains ?? []),
+        ...destinations.map((d) => d.uri),
+      ].filter(Boolean);
+      const overlaps = (uri) => {
+        const hostname = uri.split('/')[0];
+        return hostname === host || (host.startsWith('*.') && hostname.endsWith(host.slice(1)));
       };
       if (candidate.name !== name && !uris.some(overlaps)) continue;
-      if (app || candidate.type !== "self_hosted" || candidate.name !== name || candidate.domain !== host ||
-          uris.some(uri => uri !== host) || destinations.some(d => d.type !== "public" || d.overrides?.length)) {
-        throw new Error(`Conflicting Access application for ${host}. Review its name, destinations, and path rules.`);
+      if (
+        app ||
+        !candidate.id ||
+        candidate.type !== 'self_hosted' ||
+        candidate.name !== name ||
+        candidate.domain !== host ||
+        uris.some((uri) => uri !== host) ||
+        destinations.some((d) => d.type !== 'public' || d.overrides?.length)
+      ) {
+        throw new Error(
+          `Conflicting Access application for ${host}. Review its name, destinations, and path rules.`,
+        );
       }
       app = candidate;
     }
     const lastPage = data.result_info?.total_pages;
     if (lastPage === undefined ? data.result.length < 100 : page >= lastPage) break;
   }
+  return app;
+}
+
+export async function removeAccessApp(id) {
+  await accountRequest(`/access/apps/${encodeURIComponent(id)}`, 'DELETE');
+}
+
+export async function configureAccess(host, name, protect) {
+  const emails = protect ? allowedEmails() : [];
+  const request = (suffix, method, body) => accountRequest('/access/apps' + suffix, method, body);
+  const app = await findAccessApp(host, name);
 
   if (!protect) {
-    if (app) await request(`/${app.id}`, "DELETE");
+    if (app) await removeAccessApp(app.id);
     console.log(`Access application removed or already absent for ${host}.`);
     return;
   }
 
   const policy = {
-    name: "Portfolio viewers",
-    decision: "allow",
+    name: 'Portfolio viewers',
+    decision: 'allow',
     precedence: 1,
-    include: emails.map(email => ({ email: { email } })),
+    include: emails.map((email) => ({ email: { email } })),
   };
   if (!app) {
-    await request("", "POST", {
-      type: "self_hosted", name, domain: host,
-      destinations: [{ type: "public", uri: host }],
+    await request('', 'POST', {
+      type: 'self_hosted',
+      name,
+      domain: host,
+      destinations: [{ type: 'public', uri: host }],
       policies: [policy],
     });
   } else {
@@ -121,13 +165,17 @@ export async function configureAccess(host, name, protect) {
     const path = `/${app.id}/policies`;
     const { result: policies } = await request(`${path}?per_page=2`);
     if (policies.length !== 1 || policies[0].name !== policy.name) {
-      throw new Error(`Review the policies on ${name}. Expected the single Portfolio viewers policy.`);
+      throw new Error(
+        `Review the policies on ${name}. Expected the single Portfolio viewers policy.`,
+      );
     }
     // This endpoint updates only an application-scoped policy.
     const current = policies[0];
-    const currentEmails = (current.include ?? []).map(rule => rule.email?.email?.toLowerCase()).sort();
-    if (current.decision !== "allow" || JSON.stringify(currentEmails) !== JSON.stringify(emails)) {
-      await request(`${path}/${current.id}`, "PUT", policy);
+    const currentEmails = (current.include ?? [])
+      .map((rule) => rule.email?.email?.toLowerCase())
+      .sort();
+    if (current.decision !== 'allow' || JSON.stringify(currentEmails) !== JSON.stringify(emails)) {
+      await request(`${path}/${current.id}`, 'PUT', policy);
     }
   }
   console.log(`Cloudflare Access requires sign-in on ${host}.`);

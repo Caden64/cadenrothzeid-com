@@ -1,60 +1,197 @@
 ---
 import '../styles/site.css';
+import CommandSearch from '../components/CommandSearch.astro';
+import Icon from '../components/Icon.astro';
+import PortfolioTerminal from '../components/PortfolioTerminal.astro';
+import { absoluteUrl, getSiteContent, publishedProjects } from '../lib/site';
 
 interface Props {
   title: string;
   description: string;
+  canonical?: string;
+  image?: string;
+  imageAlt?: string;
+  kind?: 'website' | 'article';
+  date?: string;
+  modified?: string;
+  topics?: string[];
+  schema?: Record<string, unknown>;
+  noindex?: boolean;
   home?: boolean;
+  compact?: boolean;
+  progress?: boolean;
 }
 
-const { title, description, home = false } = Astro.props;
+const {
+  title,
+  description,
+  canonical,
+  image = '/social/index.png',
+  imageAlt = 'Caden Rothzeid portfolio',
+  kind = 'website',
+  date,
+  modified,
+  topics = [],
+  schema,
+  noindex,
+  home,
+  compact,
+  progress,
+} = Astro.props;
+const { profile, projects } = await getSiteContent();
+const publicProjects = publishedProjects(projects);
+const site = Astro.site!;
+const url = canonical && absoluteUrl(canonical, site);
+const imageUrl = absoluteUrl(image, site);
+const initials = profile.name
+  .split(/\s+/)
+  .map((part) => part[0])
+  .slice(0, 2)
+  .join('');
+const jsonLd = schema && JSON.stringify(schema).replace(/</g, '\\u003c');
 ---
+
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{title}</title>
-  <meta name="description" content={description}>
-  <meta name="theme-color" content="#111215">
-
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='2' y='2' width='60' height='60' rx='0' fill='%231c1e24' stroke='%23f472b6' stroke-width='3'/%3E%3Ctext x='32' y='34' dy='0.34em' text-anchor='middle' font-family='ui-sans-serif,system-ui,sans-serif' font-size='24' font-weight='700' fill='%23f9a8d4'%3ECR%3C/text%3E%3C/svg%3E">
-  <link rel="preload" href="/fonts/bricolagegrotesque.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/fonts/fonts.css">
-
-  <script is:inline src="/analytics.js" data-project-token="phc_qqn9qcWkZWxijN4jLyFUfyZkB3WuKZ9JNuKhxiagaMy8" data-api-host="https://us.i.posthog.com" defer></script>
-</head>
-<body id="top" class:list={{ 'is-bento-only': home }}>
-  <a class="skip-link" href="#main">Skip to main content</a>
-
-  <header class="site-header">
-    <div class="container header-inner">
-      <a class="brand" href={home ? '#top' : '/'} aria-label={home ? 'Caden Rothzeid — Back to top' : 'Caden Rothzeid — Portfolio'}>
-        <span class="brand-mark" aria-hidden="true">CR</span>
-        <span class="brand-name">Caden Rothzeid</span>
-      </a>
-      <nav class="site-nav" aria-label="Primary">
-        <slot name="nav" />
-      </nav>
-    </div>
-  </header>
-
-  <slot />
-
-  <footer class="site-footer">
-    <div class="container footer-inner">
-      <span class="footer-brand">Caden Rothzeid</span>
-      <a class="footer-top" id="footer-top-link" href="#top" aria-label="Back to top">
-        <span>Back to top</span>
-        {home && (
-          <svg class="icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path d="M8 12.75V3.25M8 3.25L4 7.25M8 3.25L12 7.25" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-        )}
-      </a>
-    </div>
-  </footer>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#101114" />
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
+    {url && <link rel="canonical" href={url} />}
+    <meta property="og:type" content={kind} />
+    <meta property="og:site_name" content={profile.name} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    {url && <meta property="og:url" content={url} />}
+    <meta property="og:image" content={imageUrl} />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={imageAlt} />
+    {date?.length === 10 && <meta property="article:published_time" content={date} />}
+    {modified?.length === 10 && <meta property="article:modified_time" content={modified} />}
+    {topics.map((tag) => (
+      <meta property="article:tag" content={tag} />
+    ))}
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={imageUrl} />
+    <meta name="twitter:image:alt" content={imageAlt} />
+    {jsonLd && <script type="application/ld+json" is:inline set:html={jsonLd} />}
+    <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link
+      rel="alternate"
+      type="application/rss+xml"
+      title={`${profile.name} – Projects`}
+      href="/rss.xml"
+    />
+    <link
+      rel="preload"
+      href="/fonts/bricolagegrotesque.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin="anonymous"
+    />
+    <script is:inline src="/theme.js"></script>
+    {home && <script is:inline>
+      {
+        // Preserve legacy work searches without exposing free-form input in analytics URLs.
+        const url = new URL(location.href);
+        if (url.searchParams.has('q')) {
+          const projectSearchQuery = url.searchParams.get('q');
+          url.searchParams.delete('q');
+          history.replaceState({ ...history.state, projectSearchQuery }, '', url);
+        }
+      }
+    </script>}
+    <script
+      is:inline
+      src="/analytics.js"
+      data-project-token="phc_qqn9qcWkZWxijN4jLyFUfyZkB3WuKZ9JNuKhxiagaMy8"
+      data-api-host="https://us.i.posthog.com"
+      defer
+    ></script>
+  </head>
+  <body id="top" class:list={{ 'is-bento-only': compact }}>
+    <a class="skip-link" href="#main">
+      Skip to main content
+    </a>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a
+          class="brand"
+          href={home ? '#top' : '/'}
+          aria-label={`${profile.name} — ${home ? 'Back to top' : 'Portfolio'}`}
+        >
+          <span class="brand-mark" aria-hidden="true">
+            {initials}
+          </span>
+          <span class="brand-name">{profile.name}</span>
+        </a>
+        <nav class="site-nav" aria-label="Primary">
+          <slot name="nav" />
+          <button
+            class="icon-button"
+            type="button"
+            aria-label="Search portfolio"
+            aria-haspopup="dialog"
+            data-command-open
+            hidden
+          >
+            <Icon name="search" />
+          </button>
+          <button
+            class="icon-button"
+            type="button"
+            aria-label="Light theme"
+            aria-pressed="false"
+            data-theme-toggle
+            hidden
+          >
+            <Icon name="theme" />
+          </button>
+        </nav>
+      </div>
+      {progress && (
+        <div class="reading-progress" aria-hidden="true" hidden data-reading-progress>
+          <span></span>
+        </div>
+      )}
+    </header>
+    <slot />
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span class="footer-brand">{profile.name}</span>
+        <div class="footer-links">
+          <button class="footer-top" type="button" aria-haspopup="dialog" data-terminal-open hidden>
+            Terminal
+          </button>
+          <a class="footer-top" href="/privacy">
+            Privacy
+          </a>
+          <a class="footer-top" href="/rss.xml">
+            RSS
+          </a>
+          <a class="footer-top" href="#top">
+            <span>Back to top</span>
+            <Icon name="up" />
+          </a>
+        </div>
+      </div>
+    </footer>
+    <CommandSearch
+      projects={publicProjects}
+      contact={Boolean(profile.email || profile.github || profile.linkedin || profile.resume)}
+    />
+    <PortfolioTerminal profile={profile} projects={publicProjects} />
+    <div id="live-toast" class="toast" role="status" aria-atomic="true"></div>
+    <script src="../scripts/site.js"></script>
+    <script src="../scripts/pointer.js"></script>
+  </body>
 </html>
-
-<script src="../scripts/pointer.js"></script>

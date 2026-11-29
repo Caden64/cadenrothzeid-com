@@ -1,0 +1,12 @@
+# Caden Rothzeid
+
+> I'm a developer interested in cybersecurity, systems, and building tools with Rust, Go, and Python.
+
+## Projects
+
+- [HnH Microlab](https://caden.rothzeid.com/projects/hnh-microlab): A capture-the-flag lab that gives each team an isolated Firecracker microVM for each challenge.
+- [DEF CON 34 NixOS](https://caden.rothzeid.com/projects/def-con-34-nixos): A reproducible NixOS setup for my Framework Laptop 16 at DEF CON 34, available as an installed system or a bootable live image.
+
+## Optional
+
+- [Portfolio](https://caden.rothzeid.com/)

@@ -1,34 +1,86 @@
-name: Cloudflare Workers
+name: Portfolio CI/CD
 
 on:
-  pull_request:
+  pull_request_target:
+    types: [opened, synchronize, reopened, closed]
   push:
     branches: [preview, main]
 
 concurrency:
-  group: cloudflare-${{ forgejo.ref }}
+  group: ${{ forgejo.event_name == 'pull_request_target' && format('portfolio-preview-pr-{0}', forgejo.event.pull_request.number) || format('cloudflare-{0}', forgejo.ref) }}
   cancel-in-progress: false
 
 jobs:
   portfolio:
     runs-on: vps-small
-    container: node:24-bookworm
+    container: node:24-bookworm@sha256:49f7adaf9f1574bc45c20ea317139b39a59d7e758d0e93745e112fd85cb42623
     steps:
       - uses: https://github.com/actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          # Repository writers are trusted to change CI and deployment code.
+          # Fork code is never executed; closure uses the default branch tools.
+          ref: ${{ forgejo.event_name == 'pull_request_target' && (forgejo.event.action != 'closed' && forgejo.event.pull_request.head.repo.id == forgejo.event.pull_request.base.repo.id && forgejo.event.pull_request.head.sha || forgejo.event.repository.default_branch) || forgejo.sha }}
           persist-credentials: false
       - run: npm ci --no-audit --no-fund
-      - run: npm test
-      - name: Verify committed preview assets
+      - name: Validate the revision before deployment
+        if: forgejo.event_name == 'push' || (forgejo.event.action != 'closed' && forgejo.event.pull_request.head.repo.id == forgejo.event.pull_request.base.repo.id)
         run: |
+          npm run format:check
+          npm run check
+          npx playwright install --with-deps chromium
+          npm test
           npm run build
           if [[ -n $(git status --porcelain --untracked-files=all -- portfolio/dist) ]]; then
             git status --short --untracked-files=all -- portfolio/dist
             echo "Run npm run build and commit the updated portfolio/dist files." >&2
             exit 1
           fi
+          npm run check:content
+          npm run check:workers
+          npm run test:e2e
         shell: bash
-      - run: npm run check:workers
+      - name: Check the live PR revision
+        id: pr_state
+        if: forgejo.event_name == 'pull_request_target'
+        env:
+          FORGEJO_SERVER_URL: ${{ forgejo.server_url }}
+          FORGEJO_REPOSITORY: ${{ forgejo.repository }}
+          FORGEJO_TOKEN: ${{ secrets.FORGEJO_TOKEN }}
+          PR_NUMBER: ${{ forgejo.event.pull_request.number }}
+          EXPECTED_PR_HEAD: ${{ forgejo.event.pull_request.head.sha }}
+          EXPECTED_PR_STATE: ${{ forgejo.event.action == 'closed' && 'closed' || 'open' }}
+        # Keep this guard in the default-branch workflow: older feature branches
+        # may not yet contain the equivalent guard in pr-preview.sh.
+        run: |
+          node --input-type=module <<'JS'
+          import { appendFileSync } from 'node:fs';
+          const env = process.env;
+          const url = `${env.FORGEJO_SERVER_URL.replace(/\/$/, '')}/api/v1/repos/${env.FORGEJO_REPOSITORY}/pulls/${env.PR_NUMBER}`;
+          const response = await fetch(url, {
+            headers: { Authorization: `token ${env.FORGEJO_TOKEN}` },
+            redirect: 'error',
+            signal: AbortSignal.timeout(30000),
+          });
+          if (!response.ok) throw new Error(`Reading live PR failed (${response.status}).`);
+          const pr = await response.json();
+          const current = pr.state === env.EXPECTED_PR_STATE && (pr.state === 'closed' || pr.head?.sha === env.EXPECTED_PR_HEAD);
+          appendFileSync(env.GITHUB_OUTPUT, `current=${current}\n`);
+          if (!current) console.log('Skipping stale event; the newer PR event will reconcile its preview.');
+          JS
+      - name: Reconcile the PR preview and its comment
+        if: forgejo.event_name == 'pull_request_target' && steps.pr_state.outputs.current == 'true'
+        env:
+          FORGEJO_SERVER_URL: ${{ forgejo.server_url }}
+          FORGEJO_REPOSITORY: ${{ forgejo.repository }}
+          FORGEJO_TOKEN: ${{ secrets.FORGEJO_TOKEN }}
+          PREVIEW_REPO_TOKEN: ${{ forgejo.event.pull_request.head.repo.id != forgejo.event.pull_request.base.repo.id && secrets.PREVIEW_REPO_TOKEN || '' }}
+          PR_NUMBER: ${{ forgejo.event.pull_request.number }}
+          EXPECTED_PR_HEAD: ${{ forgejo.event.pull_request.head.sha }}
+          EXPECTED_PR_STATE: ${{ forgejo.event.action == 'closed' && 'closed' || 'open' }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCESS_ALLOWED_EMAILS: ${{ secrets.ACCESS_ALLOWED_EMAILS }}
+        run: bash scripts/pr-preview.sh
       - name: Deploy to Cloudflare
         if: forgejo.event_name == 'push'
         env:

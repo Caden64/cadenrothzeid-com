@@ -1,0 +1,40 @@
+---
+import type { Project } from '../lib/site';
+
+interface Props {
+  project: Project;
+  eager?: boolean;
+}
+const { project, eager = false } = Astro.props;
+const coverVariants: Record<string, string> = {
+  '/images/hnh-microlab.webp':
+    '/images/hnh-microlab-640.webp 640w, /images/hnh-microlab.webp 1280w',
+  '/images/def-con-34-nixos.webp':
+    '/images/def-con-34-nixos-640.webp 640w, /images/def-con-34-nixos.webp 1280w',
+};
+const srcset = project.image ? coverVariants[project.image] : undefined;
+const pattern = [...project.slug].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 3;
+const sizes = eager
+  ? '(max-width: 900px) calc(100vw - 2rem), 864px'
+  : '(max-width: 665px) calc(100vw - 2rem), (max-width: 1040px) 50vw, 480px';
+---
+
+<div class="cover-frame" data-cover-frame>
+  <div class:list={['project-cover-fallback', `cover-pattern-${pattern}`]} aria-hidden="true">
+    <span></span>
+  </div>
+  {project.image && (
+    <img
+      src={project.image}
+      srcset={srcset}
+      sizes={srcset && sizes}
+      width={project.imageWidth}
+      height={project.imageHeight}
+      alt={eager ? project.imageAlt : ''}
+      loading={eager ? 'eager' : 'lazy'}
+      decoding="async"
+      fetchpriority={eager ? 'high' : undefined}
+      data-cover-image
+    />
+  )}
+</div>

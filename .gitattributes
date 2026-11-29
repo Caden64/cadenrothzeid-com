@@ -2,3 +2,10 @@
 *.astro text eol=lf
 src/**/*.css text eol=lf
 src/**/*.js text eol=lf
+public/**/*.js text eol=lf
+public/**/*.css text eol=lf
+*.mjs text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.md text eol=lf
+*.cmd text eol=crlf

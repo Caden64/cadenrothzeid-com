@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://caden.rothzeid.com/sitemap.xml

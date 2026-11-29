@@ -1,0 +1,28 @@
+---
+import SiteLayout from '../layouts/SiteLayout.astro';
+import { getSiteContent, publishedProjects } from '../lib/site';
+
+const { profile, projects } = await getSiteContent();
+const hasWork = publishedProjects(projects).length > 0;
+---
+
+<SiteLayout
+  title={`Page not found · ${profile.name}`}
+  description="This portfolio page could not be found."
+  noindex
+>
+  <main id="main" class="container post-main" tabindex="-1">
+    <div class="post-heading">
+      <span class="role-pill">404</span>
+      <h1 class="post-title">Page not found</h1>
+      <p class="post-summary">
+        {hasWork
+          ? 'This page may have moved. You can find the latest project posts under Selected Work.'
+          : 'This page may have moved. You can return to the portfolio home page.'}
+      </p>
+      <a class="btn btn-pink" href={hasWork ? '/#work' : '/'}>
+        {hasWork ? 'Browse projects' : 'Back to portfolio'}
+      </a>
+    </div>
+  </main>
+</SiteLayout>

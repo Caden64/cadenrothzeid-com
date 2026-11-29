@@ -6,26 +6,34 @@
     "npm": ">=11.19.1"
   },
   "scripts": {
-    "test": "node --test tests/configure-cloudflare.test.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "check": "astro check",
+    "check:content": "node scripts/check-content.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test:e2e": "playwright test",
+    "verify": "npm run format:check && npm run check && npm test && npm run build && npm run check:content && npm run check:workers && npm run test:e2e",
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "edit": "node portfolio/edit.mjs",
-    "check:workers": "wrangler deploy --env preview --dry-run && wrangler deploy --env production --dry-run",
-    "deploy:preview": "node scripts/configure-cloudflare.mjs preview && wrangler deploy --env preview",
-    "deploy:production": "node scripts/configure-cloudflare.mjs production && wrangler deploy --env production"
+    "check:workers": "node scripts/deploy-workers.mjs check",
+    "deploy:preview": "node scripts/deploy-workers.mjs preview",
+    "deploy:production": "node scripts/deploy-workers.mjs production"
   },
   "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@astrojs/markdown-satteri": "0.4.10",
+    "@playwright/test": "1.65.1",
+    "axe-core": "4.14.1",
+    "fontkitten": "1.0.3",
+    "parse5": "8.1.1",
+    "prettier": "3.10.1",
+    "prettier-plugin-astro": "1.1.2",
+    "sharp": "0.35.5",
+    "typescript": "6.0.3",
     "wrangler": "4.168.0"
   },
   "dependencies": {
-    "@astrojs/react": "7.1.9",
-    "@types/react": "19.3.3",
-    "@types/react-dom": "19.3.0",
-    "@ui-sdk/core": "0.1.0-beta.17",
-    "@ui-sdk/react": "0.1.0-beta.17",
-    "astro": "7.4.13",
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "astro": "7.4.13"
   }
 }

@@ -1,0 +1,112 @@
+---
+import Icon from './Icon.astro';
+import type { Profile } from '../lib/site';
+
+interface Props {
+  profile: Profile;
+}
+const { email, github, linkedin, resume } = Astro.props.profile;
+const githubUrl = github ? new URL(github) : null;
+const githubUser = githubUrl?.pathname.split('/').find(Boolean);
+const isPdf = resume && /\.pdf(?:[?#]|$)/i.test(resume);
+const links = [
+  ...(github && githubUrl
+    ? [
+        {
+          type: 'github' as const,
+          text: 'GitHub',
+          label: githubUser ? `@${githubUser}` : 'Code',
+          sub: githubUrl.host + (githubUser ? `/${githubUser}` : ''),
+          href: github,
+        },
+      ]
+    : []),
+  ...(linkedin
+    ? [
+        {
+          type: 'linkedin' as const,
+          text: 'LinkedIn',
+          label: 'Profile',
+          sub: new URL(linkedin).host.replace(/^www\./, ''),
+          href: linkedin,
+        },
+      ]
+    : []),
+  ...(resume
+    ? [
+        {
+          type: 'file' as const,
+          text: 'Resume',
+          label: isPdf ? 'PDF' : 'Document',
+          sub: '',
+          href: resume,
+        },
+      ]
+    : []),
+];
+const count = links.length + Number(Boolean(email));
+---
+
+{count > 0 && (
+  <section class="bento-channels" id="contact" aria-label="Contact and links" data-count={count}>
+    {email && (
+      <div class="tile tile-channel tile-email">
+        <div class="channel-top">
+          <span class="tile-label">Contact</span>
+          <div class="channel-actions">
+            <button
+              type="button"
+              class="copy-pill"
+              aria-label="Copy email address"
+              data-copy-email={email}
+              hidden
+            >
+              <Icon name="copy" class="copy-icon" />
+              <Icon name="check" class="copy-check" />
+              <span data-copy-label>Copy</span>
+            </button>
+            <Icon name="external" class="channel-arrow" />
+          </div>
+        </div>
+        <div class="channel-main">
+          <a
+            class="tile-stretched-link channel-title"
+            href={`mailto:${email}`}
+            aria-describedby="contact-email-address"
+          >
+            Email me
+          </a>
+          <span class="channel-sub" id="contact-email-address">
+            {email}
+          </span>
+        </div>
+      </div>
+    )}
+    {links.map((item) => (
+      <a
+        class:list={['tile tile-channel', `tile-${item.type === 'file' ? 'resume' : item.type}`]}
+        href={item.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-surface="contact"
+        data-resume-link={item.type === 'file' || undefined}
+        data-social-platform={item.type !== 'file' ? item.type : undefined}
+      >
+        <div class="channel-top">
+          <span class="tile-label">{item.label}</span>
+          <div class="channel-actions">
+            <span class="channel-icon-badge">
+              <Icon name={item.type} />
+            </span>
+            <Icon name="external" class="channel-arrow" />
+          </div>
+        </div>
+        <div class="channel-main">
+          <span class="channel-title">{item.text}</span>
+          {item.sub && <span class="channel-sub">{item.sub}</span>}
+          <span class="sr-only"> (opens in a new tab)</span>
+        </div>
+      </a>
+    ))}
+  </section>
+)}

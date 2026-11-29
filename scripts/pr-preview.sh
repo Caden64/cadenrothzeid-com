@@ -22,17 +22,17 @@ remote_git() {
 
 preview_api() {
   PREVIEW_API_TOKEN="$repo_token" PREVIEW_API_USER="$git_user" node --input-type=module - "$@" <<'JS'
+import { requestJson } from "./scripts/deployment-api.mjs";
+
 const [operation, sha] = process.argv.slice(2);
 const { FORGEJO_SERVER_URL, FORGEJO_REPOSITORY, PREVIEW_API_TOKEN, PREVIEW_API_USER, PR_NUMBER } = process.env;
 const base = `${FORGEJO_SERVER_URL.replace(/\/$/, "")}/api/v1/repos/${FORGEJO_REPOSITORY}`;
-async function request(path, method = "GET", body) {
-  const response = await fetch(base + path, {
-    method, redirect: "error", signal: AbortSignal.timeout(30000),
+function request(path, method = "GET", body) {
+  return requestJson(base + path, {
+    method,
     headers: { Authorization: `token ${PREVIEW_API_TOKEN}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
-  });
-  if (!response.ok) throw new Error(`Forgejo ${method} ${path} returned ${response.status}`);
-  return response.json();
+  }, { service: "Forgejo", path });
 }
 if (operation === "state") {
   const pr = await request(`/pulls/${PR_NUMBER}`);
@@ -53,6 +53,7 @@ if (operation === "state") {
   const authors = ["forgejo-actions", "gitea-actions"];
   if (PREVIEW_API_USER !== "x-access-token") authors.push(PREVIEW_API_USER.toLowerCase());
   for (let page = 1; ; page++) {
+    if (page > 100) throw new Error("Preview comment search exceeded 100 pages.");
     const comments = await request(`${path}?limit=50&page=${page}`);
     const existing = comments.find(c => authors.includes(c.user?.login?.toLowerCase()) && c.body?.startsWith(marker));
     if (existing) {
@@ -71,6 +72,11 @@ JS
 # A delayed event or rerun reconciles the live PR, even after a close or reopen.
 initial=$(preview_api state)
 read -r state head availability source <<< "$initial"
+if [[ $state == open && -n ${EXPECTED_PR_HEAD:-} && $head != "$EXPECTED_PR_HEAD" ]] ||
+   [[ -n ${EXPECTED_PR_STATE:-} && $state != "$EXPECTED_PR_STATE" ]]; then
+  echo "The PR changed since this run was queued. Its newer event will reconcile the preview."
+  exit 0
+fi
 if [[ $source == fork ]]; then
   : "${fork_token:?Set the PREVIEW_REPO_TOKEN secret for fork previews.}"
   git_user=${FORGEJO_REPOSITORY%%/*}
@@ -100,27 +106,15 @@ if [[ $state == closed ]]; then
   fi
 else
   # The base repository provides this ref for same-repository and fork pull requests.
+  # The fetch downloads the PR objects. The limits below apply to extraction and upload.
   remote_git fetch --quiet --no-tags --depth=1 "$remote" "refs/pull/$PR_NUMBER/head"
   [[ $(git rev-parse FETCH_HEAD) == "$head" ]] || { echo "Pull request head changed during fetch" >&2; exit 1; }
   tree=$(git rev-parse --verify "$head:portfolio/dist")
   [[ $(git cat-file -t "$tree") == tree ]]
-  mkdir "$scratch/assets"
-  git ls-tree -rz "$tree" > "$scratch/entries"
-  # Read blobs directly. PR-controlled symlinks, submodules, filters and archive
-  # attributes must never redirect reads outside the static assets directory.
-  while IFS= read -r -d '' entry; do
-    metadata=${entry%%$'\t'*}
-    path=${entry#*$'\t'}
-    read -r mode type oid <<< "$metadata"
-    if [[ $type != blob || ( $mode != 100644 && $mode != 100755 ) || /$path/ == */../* || /$path/ == */./* || /$path/ == *//* ]]; then
-      echo "The preview directory must contain only regular files with relative paths." >&2
-      exit 1
-    fi
-    if [[ $path == */* ]]; then mkdir -p -- "$scratch/assets/${path%/*}"; fi
-    git cat-file blob "$oid" > "$scratch/assets/$path"
-  done < "$scratch/entries"
-  [[ -f $scratch/assets/index.html ]] || { echo "Missing portfolio/dist/index.html" >&2; exit 1; }
-  if [[ $availability == available ]]; then
+  node scripts/deployment-assets.mjs extract "$tree" "$scratch/assets"
+  node scripts/pr-worker.mjs deploy "$PR_NUMBER" "$scratch/assets"
+  current=$(preview_api state)
+  if [[ $availability == available && $current == "$initial" ]]; then
     dist=$(printf '040000 tree %s\tdist\n' "$tree" | git mktree)
     snapshot=$(printf '040000 tree %s\tportfolio\n' "$dist" | git mktree)
     message=$(printf '%s\n\nSource: %s' "$owner" "$head")
@@ -131,10 +125,10 @@ else
       remote_git push --force-with-lease="$ref:$old" "$remote" "$commit:$ref"
     fi
   fi
-  node scripts/pr-worker.mjs deploy "$PR_NUMBER" "$scratch/assets"
 fi
 
-if [[ $(preview_api state) == "$initial" ]]; then
+current=$(preview_api state)
+if [[ $current == "$initial" ]]; then
   preview_api "$state" "$head"
 else
   echo "The PR changed during deployment. The newer event will update its preview."

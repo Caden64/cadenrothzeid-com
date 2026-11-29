@@ -1,0 +1,39 @@
+---
+import SiteLayout from '../layouts/SiteLayout.astro';
+import { getSiteContent } from '../lib/site';
+
+const { profile } = await getSiteContent();
+---
+
+<SiteLayout
+  title={`Privacy · ${profile.name}`}
+  description="How this portfolio handles analytics and browser preferences."
+  canonical="/privacy"
+>
+  <main id="main" class="container post-main" tabindex="-1">
+    <header class="post-heading">
+      <h1 class="post-title">Privacy</h1>
+    </header>
+    <div class="post-prose privacy-copy">
+      <h2>Analytics</h2>
+      <p>
+        The production portfolio uses PostHog to measure page visits, performance, and interactions
+        such as opening a project or using a contact button. When session replay is enabled, it
+        masks form inputs. The site skips analytics when your browser sends Global Privacy Control
+        or Do Not Track.
+      </p>
+      <p>
+        You can opt out on this device. Your browser stores that preference locally, along with your
+        theme choice.
+      </p>
+      <button class="btn" type="button" data-analytics-opt-out aria-pressed="false" hidden>
+        Opt out of analytics
+      </button>
+      {profile.email && (
+        <p>
+          For questions, <a href={`mailto:${profile.email}`}>email {profile.name}</a>.
+        </p>
+      )}
+    </div>
+  </main>
+</SiteLayout>

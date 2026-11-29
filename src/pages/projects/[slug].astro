@@ -1,0 +1,232 @@
+---
+import type { GetStaticPaths, InferGetStaticPropsType } from 'astro';
+import { render } from 'astro:content';
+import ExternalLink from '../../components/ExternalLink.astro';
+import Icon from '../../components/Icon.astro';
+import ProjectCover from '../../components/ProjectCover.astro';
+import ProjectGallery from '../../components/ProjectGallery.astro';
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import '../../styles/markdown.css';
+import { projectHref } from '../../lib/content.mjs';
+import {
+  absoluteUrl,
+  formatDate,
+  getSiteContent,
+  projectSocialImage,
+  publishedProjects,
+  relatedProjects,
+} from '../../lib/site';
+
+export const getStaticPaths = (async () => {
+  const { projects } = await getSiteContent();
+  const available = import.meta.env.DEV ? projects : publishedProjects(projects);
+  return available.flatMap((project) =>
+    [project.slug, ...project.aliases].map((slug) => ({ params: { slug }, props: { project } })),
+  );
+}) satisfies GetStaticPaths;
+
+type Props = InferGetStaticPropsType<typeof getStaticPaths>;
+const { project } = Astro.props;
+const path = projectHref(project.slug);
+if (Astro.params.slug !== project.slug) return Astro.redirect(path, 308);
+
+const { profile, projects } = await getSiteContent();
+const { Content, headings } = await render(project.entry);
+const toc = headings.filter((item) => item.depth <= 3);
+const minutes = project.details
+  ? Math.max(1, Math.ceil(String(project.details).trim().split(/\s+/).length / 225))
+  : 0;
+const image = project.draft ? '/social/index.png' : projectSocialImage(project.slug);
+const url = absoluteUrl(path, Astro.site!);
+const all = publishedProjects(projects);
+const index = all.findIndex((item) => item.slug === project.slug);
+const prev = index > 0 ? all[index - 1] : undefined;
+const next = index >= 0 ? all[index + 1] : undefined;
+const related = relatedProjects(
+  project,
+  all.filter(
+    (item) =>
+      (item.slug !== prev?.slug && item.slug !== next?.slug) ||
+      project.related.some((slug) => slug === item.slug || item.aliases.includes(slug)),
+  ),
+);
+const siteName = profile.name;
+const fullDate = (value: string) => (value.length === 10 ? value : undefined);
+const schema = project.draft
+  ? undefined
+  : {
+      '@context': 'https://schema.org',
+      '@type': 'Article',
+      headline: project.title,
+      description: project.summary,
+      url,
+      mainEntityOfPage: url,
+      image: absoluteUrl(image, Astro.site!),
+      keywords: project.tags,
+      author: { '@type': 'Person', name: siteName, url: Astro.site!.href },
+      datePublished: fullDate(project.date),
+      dateModified: fullDate(project.updated),
+    };
+---
+
+<SiteLayout
+  title={`${project.title} · ${siteName}`}
+  description={project.summary}
+  canonical={project.draft ? undefined : path}
+  image={image}
+  imageAlt={`${project.title} project by ${siteName}`}
+  kind="article"
+  date={project.date}
+  modified={project.updated}
+  topics={project.tags}
+  schema={schema}
+  noindex={project.draft}
+  progress={Boolean(minutes)}
+>
+  <a slot="nav" class="nav-link" href="/#work">
+    All projects
+  </a>
+  <main id="main" class="container post-main" tabindex="-1">
+    <article
+      id="post"
+      aria-labelledby="post-title"
+      data-post-slug={project.draft ? undefined : project.slug}
+    >
+      <header class="post-heading">
+        {(project.draft || project.role || project.status) && (
+          <div class="post-badges">
+            {project.draft && <span class="role-pill">Draft preview</span>}
+            {project.role && <span class="role-pill">{project.role}</span>}
+            {project.status && <span class="role-pill">{project.status}</span>}
+          </div>
+        )}
+        <h1 id="post-title" class="post-title">
+          {project.title}
+        </h1>
+        <p class="post-summary">{project.summary}</p>
+        {(project.date || project.updated || minutes > 0) && (
+          <div class="post-byline">
+            {project.date && (
+              <span>
+                Published <time datetime={project.date}>{formatDate(project.date)}</time>
+              </span>
+            )}
+            {project.updated && (
+              <span>
+                Updated <time datetime={project.updated}>{formatDate(project.updated)}</time>
+              </span>
+            )}
+            {minutes > 0 && <span>{minutes} min read</span>}
+          </div>
+        )}
+        {project.tags.length > 0 && (
+          <ul class="tag-list" aria-label="Technologies and topics">
+            {project.tags.map((tag) => (
+              <li class="tag-chip">{tag}</li>
+            ))}
+          </ul>
+        )}
+        <div class="post-actions">
+          {project.demo && (
+            <ExternalLink
+              class="btn btn-pink"
+              href={project.demo}
+              projectSlug={project.slug}
+              action="demo"
+            >
+              Live demo
+            </ExternalLink>
+          )}
+          {project.repo && (
+            <ExternalLink
+              class={project.demo ? 'btn' : 'btn btn-pink'}
+              href={project.repo}
+              projectSlug={project.slug}
+              action="repo"
+            >
+              View repository
+            </ExternalLink>
+          )}
+          {project.url && project.url !== project.repo && project.url !== project.demo && (
+            <ExternalLink class="btn" href={project.url} projectSlug={project.slug} action="visit">
+              Visit project
+            </ExternalLink>
+          )}
+          {!project.draft && (
+            <button
+              class="btn"
+              type="button"
+              data-share-url={url}
+              data-share-title={project.title}
+              data-share-slug={project.slug}
+              hidden
+            >
+              <Icon name="copy" /> Share project
+            </button>
+          )}
+        </div>
+      </header>
+      <div class="post-media">
+        <ProjectCover project={project} eager />
+      </div>
+      {toc.length > 1 && (
+        <nav class="post-toc" aria-label="On this page">
+          <p>On this page</p>
+          <ul>
+            {toc.map((heading) => (
+              <li class:list={{ 'toc-subheading': heading.depth === 3 }}>
+                <a href={`#${heading.slug}`}>{heading.text}</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+      {project.details && (
+        <div id="post-body" class="post-prose">
+          <Content />
+        </div>
+      )}
+      <ProjectGallery images={project.gallery} title={project.title} />
+      {related.length > 0 && (
+        <section class="post-related" aria-labelledby="related-heading">
+          <h2 id="related-heading">Related projects</h2>
+          <ul>
+            {related.map((item) => (
+              <li>
+                <a href={projectHref(item.slug)}>{item.title}</a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </article>
+    {(prev || next) && (
+      <nav id="post-nav" class="post-nav" aria-label="More project posts">
+        {prev && (
+          <a
+            rel="prev"
+            href={projectHref(prev.slug)}
+            data-project-slug={project.slug}
+            data-target-project-slug={prev.slug}
+            data-project-direction="previous"
+            data-surface="project_navigation"
+          >
+            Previous: {prev.title}
+          </a>
+        )}
+        {next && (
+          <a
+            rel="next"
+            href={projectHref(next.slug)}
+            data-project-slug={project.slug}
+            data-target-project-slug={next.slug}
+            data-project-direction="next"
+            data-surface="project_navigation"
+          >
+            Next: {next.title}
+          </a>
+        )}
+      </nav>
+    )}
+  </main>
+</SiteLayout>

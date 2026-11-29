@@ -1,0 +1,55 @@
+---
+import Icon from './Icon.astro';
+import type { Project } from '../lib/site';
+import { projectHref } from '../lib/content.mjs';
+
+interface Props {
+  projects: Project[];
+  contact: boolean;
+}
+const { projects, contact } = Astro.props;
+const entries = [
+  { href: '/', label: 'Home', keywords: 'portfolio about' },
+  ...(projects.length ? [{ href: '/#work', label: 'Selected Work', keywords: 'projects' }] : []),
+  ...(contact ? [{ href: '/#contact', label: 'Contact', keywords: 'email' }] : []),
+  ...projects.map((project) => ({
+    href: projectHref(project.slug),
+    label: project.title,
+    keywords: project.tags.join(' '),
+  })),
+];
+---
+
+<dialog
+  class="site-dialog command-dialog"
+  aria-labelledby="command-search-title"
+  data-command-dialog
+>
+  <div class="dialog-heading">
+    <h2 id="command-search-title">Search the portfolio</h2>
+    <button class="icon-button" type="button" aria-label="Close search" data-dialog-close>
+      <Icon name="close" />
+    </button>
+  </div>
+  <label class="search-field">
+    <Icon name="search" />
+    <span class="sr-only">Search pages and projects</span>
+    <input
+      data-command-search
+      data-analytics-private
+      type="search"
+      placeholder="Search pages and projects"
+      autocomplete="off"
+    />
+  </label>
+  <p class="command-empty" role="status" data-command-empty hidden>
+    No matching pages or projects.
+  </p>
+  <ul class="command-results">
+    {entries.map((entry) => (
+      <li data-command-entry={entry.keywords}>
+        <a href={entry.href}>{entry.label}</a>
+      </li>
+    ))}
+  </ul>
+</dialog>

@@ -1,0 +1,47 @@
+.post-prose .markdown-align-left {
+  text-align: left;
+}
+
+.post-prose .markdown-align-center {
+  text-align: center;
+}
+
+.post-prose .markdown-align-right {
+  text-align: right;
+}
+
+.post-prose pre[class*='language-'] {
+  --code-comment: #a5adc0;
+  --code-keyword: #f9a8d4;
+  --code-string: #b9e59c;
+  --code-number: #ffc795;
+  --code-name: #9dd9ff;
+}
+
+:root[data-theme='light'] .post-prose pre[class*='language-'] {
+  --code-comment: #596278;
+  --code-keyword: #971454;
+  --code-string: #2c6226;
+  --code-number: #8e3a1b;
+  --code-name: #1a5784;
+}
+
+.post-prose pre .token:is(.comment, .prolog, .doctype, .cdata) {
+  color: var(--code-comment);
+}
+
+.post-prose pre .token:is(.keyword, .operator, .important, .atrule, .tag, .selector) {
+  color: var(--code-keyword);
+}
+
+.post-prose pre .token:is(.string, .attr-value, .char, .regex, .inserted) {
+  color: var(--code-string);
+}
+
+.post-prose pre .token:is(.number, .boolean, .constant, .symbol, .deleted) {
+  color: var(--code-number);
+}
+
+.post-prose pre .token:is(.function, .class-name, .builtin, .property, .attr-name) {
+  color: var(--code-name);
+}

@@ -1,0 +1,14 @@
+portfolio/dist/
+node_modules/
+.astro/
+.wrangler/
+.agents/
+AGENTS.md
+previews/
+public/fonts/
+public/images/
+package-lock.json
+test-results/
+playwright-report/
+*.cmd
+skills-lock.json

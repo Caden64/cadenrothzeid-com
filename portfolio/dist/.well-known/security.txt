@@ -1,0 +1,4 @@
+Contact: mailto:caden@caden64.com
+Expires: 2027-11-28T00:00:00Z
+Preferred-Languages: en
+Canonical: https://caden.rothzeid.com/.well-known/security.txt

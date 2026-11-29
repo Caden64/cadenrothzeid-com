@@ -1,0 +1,62 @@
+---
+import type { Project } from '../lib/site';
+import Icon from './Icon.astro';
+
+interface Props {
+  images: Project['gallery'];
+  title: string;
+}
+const { images, title } = Astro.props;
+---
+
+{images.length > 0 && (
+  <section class="post-gallery" aria-labelledby="project-gallery-heading">
+    <h2 id="project-gallery-heading">Gallery</h2>
+    <div class="gallery-grid">
+      {images.map((image, index) => (
+        <figure>
+          <a
+            class="gallery-image"
+            href={image.image}
+            data-gallery-image
+            data-caption={image.caption ?? ''}
+            aria-label={`Open image ${index + 1}${image.alt ? `: ${image.alt}` : ''}`}
+          >
+            <img
+              src={image.image}
+              alt={image.alt}
+              loading="lazy"
+              decoding="async"
+              width={image.width}
+              height={image.height}
+            />
+          </a>
+          {image.caption && <figcaption>{image.caption}</figcaption>}
+        </figure>
+      ))}
+    </div>
+    <dialog class="site-dialog gallery-dialog" aria-label={`${title} gallery`} data-gallery-dialog>
+      <p class="sr-only" role="status" aria-atomic="true" data-gallery-status></p>
+      <div class="dialog-heading">
+        <p data-gallery-position></p>
+        <button class="icon-button" type="button" aria-label="Close gallery" data-dialog-close>
+          <Icon name="close" />
+        </button>
+      </div>
+      <figure>
+        <div data-gallery-full-image></div>
+        <figcaption data-gallery-caption></figcaption>
+      </figure>
+      {images.length > 1 && (
+        <div class="dialog-controls">
+          <button class="btn" type="button" data-gallery-step="-1">
+            Previous image
+          </button>
+          <button class="btn" type="button" data-gallery-step="1">
+            Next image
+          </button>
+        </div>
+      )}
+    </dialog>
+  </section>
+)}

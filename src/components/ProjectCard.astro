@@ -1,0 +1,73 @@
+---
+import type { Project } from '../lib/site';
+import { projectHref } from '../lib/content.mjs';
+import ExternalLink from './ExternalLink.astro';
+import ProjectCover from './ProjectCover.astro';
+
+interface Props {
+  project: Project;
+  eager?: boolean;
+}
+const { project, eager = false } = Astro.props;
+const href = projectHref(project.slug);
+const link = project.demo || project.repo || project.url;
+const action = project.demo ? 'demo' : project.repo ? 'repo' : 'visit';
+const linkLabel = { demo: 'Demo', repo: 'Repository', visit: 'Visit' }[action];
+---
+
+<article
+  id={`project-${project.slug}`}
+  class="project-card"
+  data-project-card
+  data-project-tags={JSON.stringify(project.tags)}
+  data-search-text={[
+    project.title,
+    project.summary,
+    project.role,
+    project.status,
+    ...project.tags,
+  ].join(' ')}
+>
+  <div class="project-media">
+    <ProjectCover project={project} eager={eager} />
+  </div>
+  <div class="project-body">
+    {(project.role || project.status) && (
+      <div class="project-meta">
+        {project.role && <span class="role-pill">{project.role}</span>}
+        {project.status && <span class="role-pill">{project.status}</span>}
+      </div>
+    )}
+    <h3 class="project-title">{project.title}</h3>
+    <p class="project-summary">{project.summary}</p>
+    {project.tags.length > 0 && (
+      <ul class="tag-list" aria-label="Technologies and topics">
+        {project.tags.map((tag) => (
+          <li class="tag-chip">{tag}</li>
+        ))}
+      </ul>
+    )}
+    <div class="project-footer">
+      <a
+        class="card-open-btn"
+        href={href}
+        aria-label={`Read post about ${project.title}`}
+        data-legacy-slug={[project.slug, ...project.aliases].join(' ')}
+        data-astro-prefetch="hover"
+      >
+        Read post
+      </a>
+      {link && (
+        <ExternalLink
+          class="card-ext-link"
+          href={link}
+          projectSlug={project.slug}
+          action={action}
+          label={`${linkLabel} for ${project.title}`}
+        >
+          {linkLabel}
+        </ExternalLink>
+      )}
+    </div>
+  </div>
+</article>

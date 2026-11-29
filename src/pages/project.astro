@@ -1,33 +1,41 @@
 ---
 import SiteLayout from '../layouts/SiteLayout.astro';
+import { projectHref } from '../lib/content.mjs';
+import { getSiteContent, publishedProjects } from '../lib/site';
+
+const { profile, projects } = await getSiteContent();
+const available = publishedProjects(projects);
 ---
 
-<SiteLayout title="Project post — Caden Rothzeid" description="A project write-up by Caden Rothzeid.">
-  <a slot="nav" class="nav-link" href="/#work">All projects</a>
-
-  <main id="main" class="container post-main">
-    <p id="post-status" role="status">Loading project post…</p>
-    <noscript>This project post requires JavaScript.</noscript>
-
-    <article id="post" aria-labelledby="post-title" hidden>
-      <header class="post-heading">
-        <span class="role-pill" id="post-role" hidden></span>
-        <h1 id="post-title" class="post-title"></h1>
-        <p id="post-summary" class="post-summary"></p>
-        <div class="post-meta">
-          <a id="post-link" class="btn btn-pink" target="_blank" rel="noopener noreferrer" hidden>Visit project</a>
-          <div id="post-tags" class="tag-list"></div>
-        </div>
-      </header>
-
-      <div id="post-media" class="post-media"></div>
-      <div id="post-body" class="post-prose"></div>
-      <nav id="post-nav" class="post-nav" aria-label="More project posts" hidden>
-        <a id="post-prev" rel="prev" hidden></a>
-        <a id="post-next" rel="next" hidden></a>
-      </nav>
-    </article>
+<SiteLayout
+  title={`Project posts · ${profile.name}`}
+  description={`Browse project write-ups by ${profile.name}.`}
+  noindex
+>
+  <a slot="nav" class="nav-link" href="/#work">
+    All projects
+  </a>
+  <main id="main" class="container post-main" tabindex="-1">
+    <div class="post-heading">
+      <h1 class="post-title" data-legacy-title>
+        Project posts
+      </h1>
+      <p class="post-summary" data-legacy-status>
+        Choose a project to read its post.
+      </p>
+    </div>
+    <ul class="post-related legacy-projects">
+      {available.map((project) => (
+        <li>
+          <a
+            href={projectHref(project.slug)}
+            data-legacy-slug={[project.slug, ...project.aliases].join(' ')}
+          >
+            {project.title}
+          </a>
+        </li>
+      ))}
+    </ul>
   </main>
+  <script src="../scripts/legacy.js"></script>
 </SiteLayout>
-
-<script src="../scripts/project.js"></script>

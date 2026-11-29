@@ -1,71 +1,210 @@
 ---
+import ContactTiles from '../components/ContactTiles.astro';
+import ExternalLink from '../components/ExternalLink.astro';
+import Icon from '../components/Icon.astro';
+import ProjectCard from '../components/ProjectCard.astro';
 import SiteLayout from '../layouts/SiteLayout.astro';
+import { getSiteContent, publishedProjects } from '../lib/site';
+
+const { profile, projects } = await getSiteContent();
+const selected = publishedProjects(projects).sort(
+  (a, b) => Number(b.featured) - Number(a.featured),
+);
+const counts = new Map<string, number>();
+for (const project of selected)
+  for (const tag of project.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+const tags = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+const stackTags = new Map(tags.map(([tag]) => [tag.toLowerCase(), tag]));
+const name = profile.name.split(/\s+/);
+const info = [
+  { id: 'about', title: 'About', text: profile.about },
+  { id: 'now', title: 'Now', text: profile.now },
+  { id: 'availability', title: 'Availability', text: profile.availability },
+].filter((item) => item.text);
+const description = profile.intro || `${profile.name} — developer portfolio and project write-ups.`;
+const schema = {
+  '@context': 'https://schema.org',
+  '@type': 'ProfilePage',
+  mainEntity: {
+    '@type': 'Person',
+    name: profile.name,
+    url: Astro.site!.href,
+    description,
+    sameAs: [profile.github, profile.linkedin].filter(Boolean),
+    knowsAbout: [profile.focus, ...profile.stack].filter(Boolean),
+  },
+};
 ---
 
 <SiteLayout
-  title="Caden Rothzeid — Developer"
-  description="Caden Rothzeid — developer focused on cybersecurity, systems, and tools built with Rust, Go, and Python."
+  title={`${profile.name} — Developer`}
+  description={description}
+  canonical="/"
+  imageAlt={`${profile.name} portfolio`}
+  schema={schema}
   home
+  compact={!selected.length && !info.length}
 >
   <Fragment slot="nav">
-    <a class="nav-link" id="nav-work-link" href="#work" hidden>Work</a>
-    <a class="nav-pill" id="nav-resume-link" href="#" target="_blank" rel="noopener noreferrer" hidden>
-      <span>Resume</span>
-      <svg class="icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <path d="M4.5 11.5L11.5 4.5M11.5 4.5H6M11.5 4.5V10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-    </a>
+    {selected.length > 0 && (
+      <a class="nav-link" href="#work">
+        Work
+      </a>
+    )}
+    {profile.resume && (
+      <ExternalLink class="nav-pill" href={profile.resume} resumeSurface="header">
+        Resume
+      </ExternalLink>
+    )}
   </Fragment>
-
-  <main id="main" class="site-main">
+  <main id="main" class="site-main" tabindex="-1">
     <section class="bento-section" aria-labelledby="hero-heading">
       <div class="container">
         <div class="bento-grid">
-          <article class="tile tile-identity">
+          <div
+            class:list={[
+              'tile',
+              'tile-identity',
+              { 'tile-identity-full': !profile.focus && !profile.stack.length },
+            ]}
+          >
             <div class="identity-body">
-              <h1 id="hero-heading" class="identity-title">Caden<br>Rothzeid</h1>
-              <div id="profile-intro" class="identity-intro" hidden></div>
+              <h1 id="hero-heading" class="identity-title">
+                {name.length > 1 ? (
+                  <>
+                    {name[0]}
+                    <br />
+                    {name.slice(1).join(' ')}
+                  </>
+                ) : (
+                  profile.name
+                )}
+              </h1>
+              {profile.intro && (
+                <div class="identity-intro">
+                  {profile.intro.split(/\n\s*\n/).map((paragraph) => (
+                    <p>{paragraph}</p>
+                  ))}
+                </div>
+              )}
             </div>
-          </article>
-
-          <article class="tile tile-focus">
-            <span class="tile-label">Focus</span>
-            <p class="focus-heading">Cybersecurity &amp; systems</p>
-          </article>
-
-          <article class="tile tile-stack">
-            <span class="tile-label">Stack</span>
-            <ul class="stack-list" aria-label="Primary languages">
-              <li>Rust</li>
-              <li>Go</li>
-              <li>Python</li>
-            </ul>
-          </article>
-
-          <div id="bento-channels" class="bento-channels" aria-label="Contact and links" hidden></div>
+          </div>
+          {profile.focus && (
+            <div class:list={['tile tile-focus', { 'tile-side-full': !profile.stack.length }]}>
+              <span class="tile-label">Focus</span>
+              <p class="focus-heading">{profile.focus}</p>
+            </div>
+          )}
+          {profile.stack.length > 0 && (
+            <div class:list={['tile tile-stack', { 'tile-side-full': !profile.focus }]}>
+              <span class="tile-label">Stack</span>
+              <ul class="stack-list" aria-label="Primary languages">
+                {profile.stack.map((item) => {
+                  const tag = stackTags.get(item.toLowerCase());
+                  return (
+                    <li>
+                      {tag ? (
+                        <a
+                          href={`/?tag=${encodeURIComponent(tag)}#work`}
+                          data-project-tag={tag}
+                          data-surface="stack"
+                        >
+                          {item}
+                        </a>
+                      ) : (
+                        <span>{item}</span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+          <ContactTiles profile={profile} />
         </div>
       </div>
     </section>
-
-    <section id="work" class="work-section" aria-labelledby="work-heading" hidden>
-      <div class="container">
-        <div class="section-header">
-          <div class="section-title-group">
-            <h2 id="work-heading" class="section-title">Selected Work</h2>
-            <span id="project-count" class="count-pill" aria-live="polite" hidden></span>
+    {selected.length > 0 && (
+      <section id="work" class="work-section" aria-labelledby="work-heading">
+        <div class="container">
+          <div class="section-header">
+            <div class="section-title-group">
+              <h2 id="work-heading" class="section-title">
+                Selected Work
+              </h2>
+              <span id="project-count" class="count-pill" role="status">
+                {selected.length} {selected.length === 1 ? 'project' : 'projects'}
+              </span>
+            </div>
+            <label class="search-field" data-filter-controls hidden>
+              <Icon name="search" />
+              <span class="sr-only">Search projects</span>
+              <input
+                id="project-search"
+                data-project-search
+                data-analytics-private
+                type="search"
+                placeholder="Search projects"
+                autocomplete="off"
+              />
+            </label>
+          </div>
+          {tags.length > 0 && (
+            <div
+              id="tag-filter-bar"
+              class="filter-bar"
+              role="group"
+              aria-label="Filter projects by tag"
+              data-filter-controls
+              hidden
+            >
+              <button type="button" class="filter-chip" aria-pressed="true" data-filter-tag="">
+                <span>All</span>
+                <span class="filter-chip-count">{selected.length}</span>
+              </button>
+              {tags.map(([tag, count]) => (
+                <button
+                  type="button"
+                  class="filter-chip"
+                  aria-pressed="false"
+                  data-filter-tag={tag}
+                >
+                  <span>{tag}</span>
+                  <span class="filter-chip-count">{count}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div id="projects-status" class="status-panel" hidden>
+            <div class="empty-card">
+              <h3>No matching projects</h3>
+              <button type="button" class="btn btn-sm" data-reset-filters>
+                Show all projects
+              </button>
+            </div>
+          </div>
+          <div id="projects-grid" class="projects-grid" data-count={selected.length}>
+            {selected.map((project) => (
+              <ProjectCard project={project} />
+            ))}
           </div>
         </div>
-
-        <div id="tag-filter-bar" class="filter-bar" role="group" aria-label="Filter projects by tag" hidden></div>
-
-        <div id="projects-status" class="status-panel" aria-live="polite" hidden></div>
-
-        <div id="projects-grid" class="projects-grid" hidden></div>
+      </section>
+    )}
+    {info.length > 0 && (
+      <div class="container profile-info">
+        {info.map((item) => (
+          <section class="tile" id={item.id} aria-labelledby={`${item.id}-heading`}>
+            <h2 class="section-title" id={`${item.id}-heading`}>
+              {item.title}
+            </h2>
+            {item.text.split(/\n\s*\n/).map((paragraph) => (
+              <p>{paragraph}</p>
+            ))}
+          </section>
+        ))}
       </div>
-    </section>
+    )}
   </main>
-
-  <div id="live-toast" class="toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+  <script src="../scripts/work.js"></script>
 </SiteLayout>
-
-<script src="../scripts/app.js"></script>

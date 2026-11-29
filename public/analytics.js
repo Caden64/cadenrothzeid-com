@@ -1,45 +1,148 @@
 (() => {
-  "use strict";
+  'use strict';
 
-  const { projectToken, apiHost } = document.currentScript.dataset;
-  if (!projectToken || location.hostname !== "caden.rothzeid.com") return;
+  const { projectToken, apiHost } = document.currentScript?.dataset ?? {};
+  const assetHosts = {
+    'https://us.i.posthog.com': 'https://us-assets.i.posthog.com',
+    'https://eu.i.posthog.com': 'https://eu-assets.i.posthog.com',
+  };
+  const api = apiHost?.replace(/\/$/, '');
+  if (
+    location.hostname !== 'caden.rothzeid.com' ||
+    !/^phc_[a-z\d]+$/i.test(projectToken ?? '') ||
+    !Object.hasOwn(assetHosts, api) ||
+    window.portfolioAnalytics
+  )
+    return;
+  if (
+    navigator.globalPrivacyControl === true ||
+    [navigator.doNotTrack, window.doNotTrack, navigator.msDoNotTrack].some((value) =>
+      /^(1|yes)$/i.test(value),
+    )
+  )
+    return;
 
-  // Deep-linked projects can open before the analytics SDK finishes loading.
+  const preferenceKey = 'portfolio-analytics-opt-out';
+  let optedOut;
+  try {
+    optedOut = window.localStorage.getItem(preferenceKey) === '1';
+  } catch {
+    return;
+  }
+
+  const buttons = document.querySelectorAll('[data-analytics-opt-out]');
   const pending = [];
+  let client;
+  let sdk;
+  let timer;
+
   window.portfolioAnalytics = {
     capture(event, properties) {
-      pending.push([event, properties]);
+      if (optedOut) return;
+      if (client) {
+        try {
+          client.capture(event, properties, { send_instantly: true });
+        } catch {
+          // Capturing an event is independent of the interaction it measures.
+        }
+      } else if (sdk && pending.length < 25) {
+        pending.push([event, properties]);
+      }
     },
   };
 
-  const sdk = document.createElement("script");
-  const assetHost = new URL(apiHost);
-  if (["us.i.posthog.com", "eu.i.posthog.com"].includes(assetHost.hostname)) {
-    assetHost.hostname = assetHost.hostname.replace(".i.", "-assets.i.");
-  }
-  sdk.src = assetHost.href.replace(/\/$/, "") + "/static/array.js";
-  sdk.async = true;
-  sdk.crossOrigin = "anonymous";
-  sdk.onload = () => {
-    window.posthog.init(projectToken, {
-      api_host: apiHost,
-      defaults: "2026-05-30",
-      capture_pageview: true,
-      capture_pageleave: true,
-      autocapture: true,
-      capture_performance: true,
-      disable_session_recording: false,
-      session_recording: { maskAllInputs: true },
-      loaded(client) {
-        window.portfolioAnalytics = client;
-        for (const [event, properties] of pending) client.capture(event, properties);
-        pending.length = 0;
-      },
-    });
-  };
-  sdk.onerror = () => {
-    delete window.portfolioAnalytics;
+  function stopLoading() {
+    clearTimeout(timer);
+    sdk?.remove();
+    sdk = undefined;
     pending.length = 0;
-  };
-  document.head.appendChild(sdk);
+  }
+
+  function loadAnalytics(resume = false) {
+    if (optedOut || sdk || client) return;
+    const script = document.createElement('script');
+    sdk = script;
+    script.src = `${assetHosts[api]}/static/array.js`;
+    script.async = true;
+    script.crossOrigin = 'anonymous';
+    script.onerror = () => {
+      if (sdk === script) stopLoading();
+    };
+    script.onload = () => {
+      if (sdk !== script || optedOut) return;
+      try {
+        window.posthog.init(projectToken, {
+          api_host: api,
+          defaults: '2026-05-30',
+          persistence: 'localStorage',
+          person_profiles: 'never',
+          respect_dnt: true,
+          capture_pageview: true,
+          capture_pageleave: true,
+          autocapture: true,
+          capture_performance: true,
+          mask_all_text: true,
+          mask_all_element_attributes: true,
+          disable_capture_url_hashes: true,
+          before_send: (event) => (optedOut ? null : event),
+          disable_session_recording: false,
+          session_recording: { maskAllInputs: true, maskTextSelector: '[data-analytics-private]' },
+          loaded(ready) {
+            if (optedOut) {
+              ready.opt_out_capturing();
+              return;
+            }
+            if (sdk !== script) return;
+            clearTimeout(timer);
+            client = ready;
+            if (resume) client.opt_in_capturing({ captureEventName: false });
+            for (const [event, properties] of pending.splice(0))
+              window.portfolioAnalytics.capture(event, properties);
+          },
+        });
+      } catch {
+        stopLoading();
+      }
+    };
+    timer = setTimeout(stopLoading, 10_000);
+    document.head.appendChild(script);
+  }
+
+  function updatePreference(value) {
+    optedOut = value;
+    for (const button of buttons) button.setAttribute('aria-pressed', String(optedOut));
+    try {
+      if (optedOut) {
+        stopLoading();
+        client?.opt_out_capturing();
+      } else if (client) {
+        client.opt_in_capturing({ captureEventName: false });
+      } else {
+        loadAnalytics(true);
+      }
+    } catch {
+      // Leave the site preference in effect if the SDK is unavailable.
+    }
+  }
+
+  for (const button of buttons) {
+    button.hidden = false;
+    button.classList.add('ph-no-capture');
+    button.setAttribute('aria-pressed', String(optedOut));
+    button.addEventListener('click', () => {
+      const value = !optedOut;
+      try {
+        if (value) window.localStorage.setItem(preferenceKey, '1');
+        else window.localStorage.removeItem(preferenceKey);
+      } catch {
+        // The action still applies in this tab.
+      }
+      updatePreference(value);
+    });
+  }
+  window.addEventListener('storage', (event) => {
+    if (event.key === preferenceKey && optedOut !== (event.newValue === '1'))
+      updatePreference(event.newValue === '1');
+  });
+  loadAnalytics();
 })();
