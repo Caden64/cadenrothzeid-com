@@ -8,6 +8,26 @@ function required(name) {
   return value;
 }
 
+export async function accountRequest(path, method = "GET", body) {
+  const account = encodeURIComponent(required("CLOUDFLARE_ACCOUNT_ID"));
+  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${required("CLOUDFLARE_API_TOKEN")}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(30000),
+  });
+  const raw = await response.text();
+  if (!raw && response.ok && method === "DELETE") return;
+  const data = raw && JSON.parse(raw);
+  if (!response.ok || !data.success) {
+    const errors = data?.errors ?? [];
+    throw Object.assign(new Error(`Cloudflare ${method} ${path} failed (${response.status}): ${errors.map(e => e.message).join(", ") || response.statusText}`), {
+      status: response.status, codes: errors.map(e => e.code),
+    });
+  }
+  return data;
+}
+
 function allowedEmails() {
   const addresses = required("ACCESS_ALLOWED_EMAILS").toLowerCase().split(",");
   const emails = [...new Set(addresses.map(address => address.trim()))].sort();
@@ -35,25 +55,12 @@ export async function configure(environment) {
     throw new Error("PROTECT_PRODUCTION must be true or false.");
   }
   const protect = environment === "preview" || protectProduction === "true";
-  const emails = protect ? allowedEmails() : [];
-  const base = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(required("CLOUDFLARE_ACCOUNT_ID"))}/access/apps`;
-  const token = required("CLOUDFLARE_API_TOKEN");
-  const name = `Caden portfolio (${environment})`;
+  await configureAccess(host, `Caden portfolio (${environment})`, protect);
+}
 
-  async function request(suffix, method = "GET", body) {
-    const response = await fetch(base + suffix, {
-      method,
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(30000),
-    });
-    const data = await response.json();
-    if (!response.ok || !data.success) {
-      const errors = data.errors?.map(error => error.message).join(", ");
-      throw new Error(`Cloudflare Access ${method} ${suffix} failed (${response.status}): ${errors || response.statusText}`);
-    }
-    return data;
-  }
+export async function configureAccess(host, name, protect) {
+  const emails = protect ? allowedEmails() : [];
+  const request = (suffix, method, body) => accountRequest("/access/apps" + suffix, method, body);
 
   // Match the app name AND its sole destination before editing or deleting it.
   // Separate path-level apps take precedence over a hostname-wide Access policy.
@@ -76,7 +83,7 @@ export async function configure(environment) {
 
   if (!protect) {
     if (app) await request(`/${app.id}`, "DELETE");
-    console.log(`Production Access application removed or already absent for ${host}.`);
+    console.log(`Access application removed or already absent for ${host}.`);
     return;
   }
 

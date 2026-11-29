@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { configure } from "../scripts/configure-cloudflare.mjs";
+import { deployPreview, deletePreview } from "../scripts/pr-worker.mjs";
 import config from "../wrangler.json" with { type: "json" };
 
 function application(environment) {
@@ -32,7 +36,8 @@ function mockCloudflare(t, responses, settings = {}) {
     const body = options.body && JSON.parse(options.body);
     calls.push({ method, pathname, searchParams, body });
     assert.ok(responses.length, `Unexpected ${method} ${pathname}`);
-    return Response.json(responses.shift());
+    const next = responses.shift();
+    return next instanceof Response ? next : Response.json(next);
   });
   return calls;
 }
@@ -107,4 +112,91 @@ test("an Access API failure rejects the deployment prerequisite", async t => {
   ]);
   await assert.rejects(configure("preview"), /Insufficient permission/);
   assert.deepEqual(calls.map(call => call.method), ["GET", "POST"]);
+});
+
+const prDomain = {
+  id: "domain-123", hostname: "pr-17-preview.rothzeid.com", service: "caden-portfolio-pr-17", environment: "production",
+};
+const prApp = { id: "pr-app", type: "self_hosted", name: "Caden portfolio (PR 17)", domain: prDomain.hostname };
+
+async function assetDirectory(t) {
+  const directory = await mkdtemp(join(tmpdir(), "portfolio-test-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await writeFile(join(directory, "index.html"), "<h1>PR preview</h1>");
+  return directory;
+}
+
+test("PR deploy publishes an isolated static site after Access is installed", async t => {
+  const source = await assetDirectory(t);
+  const calls = mockCloudflare(t, [success([]), success([]), success([]), success({})], { PROTECT_PRODUCTION: "false" });
+  let staged;
+  await deployPreview("17", source, async directory => {
+    staged = directory;
+    assert.equal(calls.at(-1).method, "POST");
+    assert.equal(calls.at(-1).body.domain, prDomain.hostname);
+    const worker = JSON.parse(await readFile(join(directory, "wrangler.json"), "utf8"));
+    assert.equal(worker.name, prDomain.service);
+    assert.equal(worker.workers_dev, false);
+    assert.equal(worker.preview_urls, false);
+    assert.deepEqual(worker.routes, [{ pattern: prDomain.hostname, custom_domain: true, enabled: true, previews_enabled: false }]);
+    assert.equal(await readFile(join(directory, worker.assets.directory, "index.html"), "utf8"), "<h1>PR preview</h1>");
+  });
+  await assert.rejects(readFile(join(staged, "wrangler.json")), { code: "ENOENT" });
+});
+
+test("PR deploy stops before publishing on an Access error", async t => {
+  const calls = mockCloudflare(t, [success([]), success([]), success([]), { success: false, errors: [{ message: "Access denied" }] }]);
+  await assert.rejects(deployPreview("17", await assetDirectory(t), () => assert.fail("published")), /Access denied/);
+  assert.equal(calls.length, 4);
+});
+
+test("PR deploy rejects Cloudflare control files before calling Cloudflare", async t => {
+  const calls = mockCloudflare(t, []);
+  const source = await assetDirectory(t);
+  await writeFile(join(source, "_worker.js"), "");
+  await assert.rejects(deployPreview("17", source), /control file/);
+  assert.equal(calls.length, 0);
+});
+
+test("PR deploy rejects symlinked entries and asset root ancestors", async t => {
+  mockCloudflare(t, []);
+  const source = await assetDirectory(t);
+  const actual = await assetDirectory(t);
+  await mkdir(join(actual, "dist"));
+  const linked = join(source, "linked");
+  await symlink(actual, linked, "junction");
+  await assert.rejects(deployPreview("17", join(linked, "dist")), /symlink/);
+  await assert.rejects(deployPreview("17", source), /regular files/);
+});
+
+test("PR cleanup detaches the hostname and deletes its Worker before removing Access", async t => {
+  const calls = mockCloudflare(t, [success([prDomain]), success([prDomain]), success({}),
+    new Response(null, { status: 204 }), success([prApp, application("production")]), success({})]);
+  await deletePreview("17");
+  assert.deepEqual(calls.filter(call => call.method === "DELETE").map(call => call.pathname), [
+    "/client/v4/accounts/test-account/workers/domains/domain-123",
+    "/client/v4/accounts/test-account/workers/scripts/caden-portfolio-pr-17",
+    "/client/v4/accounts/test-account/access/apps/pr-app",
+  ]);
+});
+
+test("PR cleanup tolerates an already removed Worker", async t => {
+  const absent = Response.json({ success: false, errors: [{ code: 10007, message: "Missing Worker" }] }, { status: 404 });
+  const calls = mockCloudflare(t, [success([]), success([]), absent, success([])]);
+  await deletePreview("17");
+  assert.equal(calls.at(-1).method, "GET");
+  assert.match(calls.at(-1).pathname, /\/access\/apps$/);
+});
+
+test("PR cleanup preserves Access when Worker removal fails", async t => {
+  const calls = mockCloudflare(t, [success([]), success([]), { success: false, errors: [{ message: "In use" }] }]);
+  await assert.rejects(deletePreview("17"), /In use/);
+  assert.equal(calls.length, 3);
+});
+
+test("PR cleanup rejects mismatched domains and invalid PR numbers", async t => {
+  const calls = mockCloudflare(t, [success([{ ...prDomain, service: "production" }]), success([])]);
+  await assert.rejects(deletePreview("17"), /Conflicting Worker/);
+  await assert.rejects(deletePreview("../"), /decimal PR number/);
+  assert.deepEqual(calls.map(call => call.method), ["GET", "GET"]);
 });
