@@ -27,7 +27,7 @@ With Node.js 22.12 or newer, run `npm install`, then `npm run dev` to serve the 
 
 ### Forgejo Actions
 
-Open a pull request from any feature branch. For example, PR #42 gets the branch `previews/pr-42` and a private site at `https://pr-42-preview.rothzeid.com`. Each push to the PR updates the same preview. Closing or merging the PR removes its preview resources. Reopening it creates them again.
+Open a pull request from any feature branch. For example, PR #42 gets the branch `previews/pr-42` and a private site at `https://pr-42-preview.rothzeid.com`. Forgejo posts the link on the PR and updates the same comment and preview on each push. Closing or merging the PR removes its preview resources. Reopening it creates them again.
 
 The runner uses deployment code from the default branch and publishes only the PR's committed static files from `portfolio/dist/`. Reserve the `previews/pr-<number>` branch names for Forgejo. Pull requests also run the Access tests and Worker dry runs.
 
@@ -40,6 +40,7 @@ For the first deployment, enable Actions on the repository and confirm the `vps-
 | `CLOUDFLARE_ACCOUNT_ID` | Variable | ID of the account that owns the Workers and zone |
 | `CLOUDFLARE_API_TOKEN` | Secret | Cloudflare token with the deployment permissions listed below |
 | `ACCESS_ALLOWED_EMAILS` | Secret | Comma-separated email addresses allowed to sign in |
+| `PREVIEW_REPO_TOKEN` | Secret | For fork PRs on Forgejo 15, use a repository-owner token restricted to this repository with `write:repository` and `write:issue` to publish the preview branch and comment. |
 | `PROTECT_PRODUCTION` | Variable | Optional. Defaults to `true`. Set to `false` for public production. |
 
 Use these permissions for the deployment token:

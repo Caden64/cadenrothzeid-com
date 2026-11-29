@@ -25,6 +25,7 @@ jobs:
           FORGEJO_SERVER_URL: ${{ forgejo.server_url }}
           FORGEJO_REPOSITORY: ${{ forgejo.repository }}
           FORGEJO_TOKEN: ${{ secrets.FORGEJO_TOKEN }}
+          PREVIEW_REPO_TOKEN: ${{ forgejo.event.pull_request.head.repo.id != forgejo.event.pull_request.base.repo.id && secrets.PREVIEW_REPO_TOKEN || '' }}
           PR_NUMBER: ${{ forgejo.event.pull_request.number }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
