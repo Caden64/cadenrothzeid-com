@@ -1,0 +1,71 @@
+---
+import SiteLayout from '../layouts/SiteLayout.astro';
+---
+
+<SiteLayout
+  title="Caden Rothzeid — Developer"
+  description="Caden Rothzeid — developer focused on cybersecurity, systems, and tools built with Rust, Go, and Python."
+  home
+>
+  <Fragment slot="nav">
+    <a class="nav-link" id="nav-work-link" href="#work" hidden>Work</a>
+    <a class="nav-pill" id="nav-resume-link" href="#" target="_blank" rel="noopener noreferrer" hidden>
+      <span>Resume</span>
+      <svg class="icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M4.5 11.5L11.5 4.5M11.5 4.5H6M11.5 4.5V10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </a>
+  </Fragment>
+
+  <main id="main" class="site-main">
+    <section class="bento-section" aria-labelledby="hero-heading">
+      <div class="container">
+        <div class="bento-grid">
+          <article class="tile tile-identity">
+            <div class="identity-body">
+              <h1 id="hero-heading" class="identity-title">Caden<br>Rothzeid</h1>
+              <div id="profile-intro" class="identity-intro" hidden></div>
+            </div>
+          </article>
+
+          <article class="tile tile-focus">
+            <span class="tile-label">Focus</span>
+            <p class="focus-heading">Cybersecurity &amp; systems</p>
+          </article>
+
+          <article class="tile tile-stack">
+            <span class="tile-label">Stack</span>
+            <ul class="stack-list" aria-label="Primary languages">
+              <li>Rust</li>
+              <li>Go</li>
+              <li>Python</li>
+            </ul>
+          </article>
+
+          <div id="bento-channels" class="bento-channels" aria-label="Contact and links" hidden></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="work" class="work-section" aria-labelledby="work-heading" hidden>
+      <div class="container">
+        <div class="section-header">
+          <div class="section-title-group">
+            <h2 id="work-heading" class="section-title">Selected Work</h2>
+            <span id="project-count" class="count-pill" aria-live="polite" hidden></span>
+          </div>
+        </div>
+
+        <div id="tag-filter-bar" class="filter-bar" role="group" aria-label="Filter projects by tag" hidden></div>
+
+        <div id="projects-status" class="status-panel" aria-live="polite" hidden></div>
+
+        <div id="projects-grid" class="projects-grid" hidden></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="live-toast" class="toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+</SiteLayout>
+
+<script src="../scripts/app.js"></script>

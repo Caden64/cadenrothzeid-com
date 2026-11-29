@@ -50,10 +50,10 @@
           <label>Title <input name="title" required></label>
           <label>Summary <textarea name="summary" required rows="2" aria-describedby="summary-help"></textarea><span class="subtle" id="summary-help">A sentence describing what you built and who it helps.</span></label>
           <label>Your role <input name="role"></label>
-          <label>Project story <textarea name="details" rows="5" aria-describedby="story-help"></textarea><span class="subtle" id="story-help">Describe your contribution, a decision you made, and the outcome.</span></label>
           <label>Tags <input name="tags" aria-describedby="tags-help"><span class="subtle" id="tags-help">Separate tools, skills, or topics with commas.</span></label>
           <label>Project link <input type="url" name="url" placeholder="https://"></label>
-          <label>Cover image <input name="image" aria-describedby="image-help"><span class="subtle" id="image-help">Use an image URL or a path to an image you’ve placed inside the dist folder.</span></label>
+          <label>Cover image <input name="image" aria-describedby="image-help"><span class="subtle" id="image-help">Use an image URL or a path relative to <code>public/</code>, such as <code>images/my-project.webp</code>.</span></label>
+          <label>Post body <textarea name="details" rows="12" aria-describedby="story-help"></textarea><span class="subtle" id="story-help">Separate paragraphs with a blank line. Start a section heading with <code>## </code> or a bullet with <code>- </code>.</span></label>
           <div class="actions"><button class="primary" type="submit">Save project</button><button id="remove" class="danger" type="button" hidden>Delete project</button></div>
         </fieldset>
       </form>
@@ -93,7 +93,12 @@
       current = index;
       const project = projects[index] || {};
       for (const key of fields) {
-        form.elements[key].value = key === 'tags' ? (project.tags || []).join(', ') : project[key] || '';
+        const field = form.elements[key];
+        let value = project[key] || '';
+        if (key === 'tags') value = (project.tags || []).join(', ');
+        if (key === 'details' && Array.isArray(value)) value = value.map(item => '- ' + item).join('\n');
+        field.value = value;
+        field.defaultValue = field.value;
       }
       get('form-title').textContent = index < 0 ? 'New project' : 'Edit project';
       get('remove').hidden = index < 0;
@@ -136,7 +141,9 @@
       if (busy) return;
       const project = { ...projects[current] };
       for (const key of fields) {
-        const value = form.elements[key].value.trim();
+        const field = form.elements[key];
+        if (field.value === field.defaultValue) continue;
+        const value = field.value.trim();
         if (key === 'tags') project.tags = value.split(',').map(tag => tag.trim()).filter(Boolean);
         else if (!value && ['url', 'image'].includes(key)) delete project[key];
         else project[key] = value;

@@ -1,6 +1,10 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+if not exist "node_modules\astro\package.json" (
+  echo Run npm install in this directory, then open this file again.
+  goto finished
+)
 where node.exe >nul 2>&1
 if not errorlevel 1 (
   node.exe portfolio\edit.mjs
@@ -12,6 +16,6 @@ for /d %%N in ("%LOCALAPPDATA%\Zed\node\node-v*-win-x64") do (
     goto finished
   )
 )
-echo Install Node.js 22 or newer, then open this file again.
+echo Install the Node.js version listed in package.json, then open this file again.
 :finished
 pause

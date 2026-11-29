@@ -1,0 +1,58 @@
+---
+import '../styles/site.css';
+
+interface Props {
+  title: string;
+  description: string;
+  home?: boolean;
+}
+
+const { title, description, home = false } = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{title}</title>
+  <meta name="description" content={description}>
+  <meta name="theme-color" content="#111215">
+
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='2' y='2' width='60' height='60' rx='16' fill='%231c1e24' stroke='%23f472b6' stroke-width='3'/%3E%3Ctext x='32' y='34' dy='0.34em' text-anchor='middle' font-family='ui-sans-serif,system-ui,sans-serif' font-size='24' font-weight='700' fill='%23f9a8d4'%3ECR%3C/text%3E%3C/svg%3E">
+  <link rel="preload" href="/fonts/bricolagegrotesque.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/fonts/fonts.css">
+
+  <script is:inline src="/analytics.js" data-project-token="phc_qqn9qcWkZWxijN4jLyFUfyZkB3WuKZ9JNuKhxiagaMy8" data-api-host="https://us.i.posthog.com" defer></script>
+</head>
+<body id="top" class:list={{ 'is-bento-only': home }}>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href={home ? '#top' : '/'} aria-label={home ? 'Caden Rothzeid — Back to top' : 'Caden Rothzeid — Portfolio'}>
+        <span class="brand-mark" aria-hidden="true">CR</span>
+        <span class="brand-name">Caden Rothzeid</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <slot name="nav" />
+      </nav>
+    </div>
+  </header>
+
+  <slot />
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span class="footer-brand">Caden Rothzeid</span>
+      <a class="footer-top" id="footer-top-link" href="#top" aria-label="Back to top">
+        <span>Back to top</span>
+        {home && (
+          <svg class="icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M8 12.75V3.25M8 3.25L4 7.25M8 3.25L12 7.25" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        )}
+      </a>
+    </div>
+  </footer>
+</body>
+</html>

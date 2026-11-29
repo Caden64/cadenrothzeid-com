@@ -1,0 +1,4 @@
+# Astro and Vite hash compiled assets. Use the same source line endings on Windows and CI.
+*.astro text eol=lf
+src/**/*.css text eol=lf
+src/**/*.js text eol=lf

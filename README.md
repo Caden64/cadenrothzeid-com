@@ -2,20 +2,21 @@
 
 # caden.rothzeid.com
 
-Caden Rothzeid’s personal portfolio. The public site is in `portfolio/dist`.
+Caden Rothzeid’s personal portfolio uses Astro with React integration. Page source lives in `src/pages/`. The build writes the static site to `portfolio/dist/`.
 
 ## Add your first project
 
-1. On Windows, double-click `Edit portfolio.cmd`. On any platform with Node.js 22 or newer, you can also run `node portfolio/edit.mjs` from this directory.
+1. Install dependencies as described under **Local development**, then run `npm run edit`. On Windows, you can also double-click `Edit portfolio.cmd`.
 2. Open the editor address printed in the terminal (normally `http://127.0.0.1:4173/edit`).
-3. Choose **Add project**, enter a title and short summary, and save. You can include your role, technical details, tags, an image, and a link to the work.
-4. Choose **Preview portfolio** to see the result. Saving writes to `portfolio/dist/projects.json`. Deploy the updated `portfolio/dist/` directory to your own host when ready.
+3. Choose **Add project** and enter a title and short summary. Add your project link, role, tags, or cover image to the top of the post.
+4. Write the article in **Post body**. Separate paragraphs with a blank line, use `## Heading` for a section, and start each bullet with `- `. Save the project.
+5. Choose **Preview portfolio** and open the project to read its post. Saving writes to `public/projects.json`, which the local preview serves immediately. Run `npm run build` before committing to update the static files used for pull request previews.
 
-To use your own project artwork, place the image in `portfolio/dist/images/` and enter its relative path, such as `images/my-project.webp`, in the editor.
+To use your own project artwork, place the image in `public/images/` and enter its relative path, such as `images/my-project.webp`, in the editor.
 
 ## Update your profile
 
-Edit `portfolio/dist/profile.json` to change the introduction, GitHub link, or email. Optional `linkedin` and `resume` fields accept links. For a downloadable résumé, put the PDF in `portfolio/dist/` and use its relative filename.
+Edit `public/profile.json` to change the introduction, GitHub link, or email. Optional `linkedin` and `resume` fields accept links. For a downloadable résumé, put the PDF in `public/` and use its relative filename.
 
 ## Cloudflare Workers
 
@@ -23,7 +24,7 @@ Production serves `caden.rothzeid.com`. Each open pull request gets its own prev
 
 ### Local development
 
-With Node.js 22.12 or newer, run `npm install`, then `npm run dev` to serve the portfolio locally. Run `npm run check:workers` to dry-run both environments. Git ignores `package-lock.json`, and CI installs the Wrangler version pinned in `package.json`.
+Use the Node.js and npm versions specified in `package.json`. Run `npm install` to install dependencies under the project’s three-day release-age policy. Run `npm run dev` for the Astro development server or `npm run edit` for the local project editor and preview. Run `npm run build` to generate the static site and `npm run check:workers` to dry-run both Worker environments.
 
 ### Forgejo Actions
 
@@ -57,7 +58,7 @@ To open production later, set `PROTECT_PRODUCTION=false` and rerun the latest su
 
 ### PostHog analytics
 
-The public portfolio uses PostHog Cloud US. To change projects, update the analytics script's `data-project-token` and `data-api-host` in `portfolio/dist/index.html`. Use a public project token. An empty token disables collection.
+The public portfolio uses PostHog Cloud US. To change projects, update the analytics script's `data-project-token` and `data-api-host` in `src/layouts/SiteLayout.astro`. Use a public project token. An empty token disables collection.
 
 Analytics loads only on `caden.rothzeid.com`. Local and preview hosts skip collection. Session replay follows the project's **Record user sessions** setting. The portfolio captures pageviews, page leaves, interactions and web vitals, and masks form inputs during replay.
 

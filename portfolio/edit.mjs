@@ -1,26 +1,18 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, renameSync, writeFileSync, rmSync } from 'node:fs';
-import { readFile, realpath } from 'node:fs/promises';
-import { createServer } from 'node:http';
-import { dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { dev } from 'astro';
 
 const directory = dirname(fileURLToPath(import.meta.url));
-const publicDirectory = await realpath(resolve(directory, 'dist'));
-const catalog = resolve(publicDirectory, 'projects.json');
+const root = resolve(directory, '..');
+const catalog = resolve(root, 'public/projects.json');
 const host = '127.0.0.1';
 const port = Number(process.env.PORT ?? 4173);
 if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid PORT.');
 
 const maxBytes = 2 * 1024 * 1024;
-const mimeTypes = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif',
-  '.avif': 'image/avif', '.woff': 'font/woff', '.woff2': 'font/woff2',
-  '.pdf': 'application/pdf', '.ico': 'image/x-icon'
-};
 const etag = data => '"' + createHash('sha256').update(data).digest('hex') + '"';
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
@@ -44,14 +36,16 @@ function validate(projects) {
     if (!p || typeof p !== 'object' || Array.isArray(p)) throw invalid('must be an object.');
     if (typeof p.title !== 'string' || !p.title.trim()) throw invalid('needs a title.');
     if (typeof p.summary !== 'string' || !p.summary.trim()) throw invalid('needs a summary.');
-    for (const key of ['role', 'details']) {
-      if (p[key] !== undefined && typeof p[key] !== 'string') throw invalid('has invalid ' + key + '.');
+    if (p.role !== undefined && typeof p.role !== 'string') throw invalid('has an invalid role.');
+    if (p.details !== undefined && typeof p.details !== 'string' &&
+        !(Array.isArray(p.details) && p.details.every(item => typeof item === 'string'))) {
+      throw invalid('needs post text or a list of text items.');
     }
     if (p.tags !== undefined && (!Array.isArray(p.tags) || p.tags.some(tag => typeof tag !== 'string' || !tag.trim()))) {
       throw invalid('needs a list of nonempty text tags.');
     }
     if (p.url !== undefined && p.url !== '' && !safeLink(p.url, false)) throw invalid('needs a valid HTTP or HTTPS project URL.');
-    if (p.image !== undefined && p.image !== '' && !safeLink(p.image, true)) throw invalid('needs an image URL or a path inside dist.');
+    if (p.image !== undefined && p.image !== '' && !safeLink(p.image, true)) throw invalid('needs an image URL or a path inside public/.');
   });
 }
 
@@ -89,15 +83,16 @@ function writeProjects(projects, version) {
   return etag(data);
 }
 
-const server = createServer(async (req, res) => {
-  res.setHeader('Cache-Control', 'no-store');
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
+async function handleEditor(req, res, next) {
   try {
-    const authority = host + ':' + server.address().port;
-    if (req.headers.host !== authority) throw fail(403, 'Use the local editor address printed in your terminal.');
+    const authority = host + ':' + req.socket.localPort;
     const origin = 'http://' + authority;
     const pathname = new URL(req.url, origin).pathname;
+    if (!['/edit', '/edit/', '/api/projects'].includes(pathname)) return next();
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    if (req.headers.host !== authority) throw fail(403, 'Use the local editor address printed in your terminal.');
     if (pathname === '/api/projects') {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       if (req.method === 'GET') {
@@ -114,17 +109,8 @@ const server = createServer(async (req, res) => {
       return res.end('{}');
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') throw fail(405, 'Unsupported method.');
-    let file;
-    if (pathname === '/edit' || pathname === '/edit/') {
-      file = resolve(directory, 'editor.html');
-    } else {
-      const decoded = decodeURIComponent(pathname);
-      file = await realpath(resolve(publicDirectory, '.' + (decoded === '/' ? '/index.html' : decoded)));
-      const rel = relative(publicDirectory, file);
-      if (isAbsolute(rel) || rel === '..' || rel.startsWith('..' + sep)) throw fail(404, 'File not found.');
-    }
-    const bytes = await readFile(file);
-    res.setHeader('Content-Type', mimeTypes[extname(file).toLowerCase()] || 'application/octet-stream');
+    const bytes = await readFile(resolve(directory, 'editor.html'));
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.end(req.method === 'HEAD' ? undefined : bytes);
   } catch (error) {
     const missing = ['ENOENT', 'ENOTDIR', 'EISDIR'].includes(error.code);
@@ -132,5 +118,18 @@ const server = createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.end(JSON.stringify({ error: error.status ? error.message : missing ? 'File not found.' : 'Could not complete this request.' }));
   }
+}
+
+const editor = await dev({
+  root,
+  server: { host, port },
+  vite: {
+    plugins: [{
+      name: 'local-portfolio-editor',
+      configureServer(server) {
+        server.middlewares.use(handleEditor);
+      }
+    }]
+  }
 });
-server.listen(port, host, () => console.log('Project editor: http://' + host + ':' + server.address().port + '/edit'));
+console.log('Project editor: http://' + host + ':' + editor.address.port + '/edit');

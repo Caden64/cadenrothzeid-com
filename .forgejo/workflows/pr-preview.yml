@@ -11,7 +11,7 @@ concurrency:
 jobs:
   preview:
     runs-on: vps-small
-    container: node:22-bookworm
+    container: node:24-bookworm
     steps:
       # Only the default branch supplies tools and deployment code. The script
       # reads the PR's committed static assets separately.
@@ -19,7 +19,7 @@ jobs:
         with:
           ref: ${{ forgejo.event.repository.default_branch }}
           persist-credentials: false
-      - run: npm install --no-package-lock --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - name: Reconcile the PR preview
         env:
           FORGEJO_SERVER_URL: ${{ forgejo.server_url }}
