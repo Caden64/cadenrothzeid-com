@@ -19,7 +19,7 @@ Edit `portfolio/dist/profile.json` to change the introduction, GitHub link, or e
 
 ## Cloudflare Workers
 
-Production serves `caden.rothzeid.com`. Preview is a separate, persistent Worker at `preview-caden.rothzeid.com`. Each serves the copy of `portfolio/dist/` from its most recent deployment. The editor stays local.
+Production serves `caden.rothzeid.com`. Each open pull request gets its own preview of `portfolio/dist/`. The editor stays local.
 
 ### Local development
 
@@ -27,7 +27,11 @@ With Node.js 22.12 or newer, run `npm install`, then `npm run dev` to serve the 
 
 ### Forgejo Actions
 
-The workflow runs the Access tests and dry-runs both Workers on the `vps-small` runner using the Node 22 Bookworm container. Pull requests stop after those checks. Pushes to `preview` then deploy to `preview-caden.rothzeid.com` and pushes to `main` deploy to `caden.rothzeid.com`.
+Open a pull request from any feature branch. For example, PR #42 gets the branch `previews/pr-42` and a private site at `https://pr-42-preview.rothzeid.com`. Forgejo posts the link on the PR and updates the same comment and preview on each push. Closing or merging the PR removes its preview resources. Reopening it creates them again.
+
+The runner uses deployment code from the default branch and publishes only the PR's committed static files from `portfolio/dist/`. Reserve the `previews/pr-<number>` branch names for Forgejo. Pull requests also run the Access tests and Worker dry runs.
+
+Pushes to `main` deploy production. The existing `preview` branch still deploys to `preview-caden.rothzeid.com` for shared staging.
 
 For the first deployment, enable Actions on the repository and confirm the `vps-small` runner accepts container jobs. In the Cloudflare account that owns the active `rothzeid.com` zone, enable Zero Trust and a login method such as One-time PIN. Then configure **Repository Settings → Actions** in Forgejo.
 
@@ -36,15 +40,16 @@ For the first deployment, enable Actions on the repository and confirm the `vps-
 | `CLOUDFLARE_ACCOUNT_ID` | Variable | ID of the account that owns the Workers and zone |
 | `CLOUDFLARE_API_TOKEN` | Secret | Cloudflare token with the deployment permissions listed below |
 | `ACCESS_ALLOWED_EMAILS` | Secret | Comma-separated email addresses allowed to sign in |
+| `PREVIEW_REPO_TOKEN` | Secret | For fork PRs on Forgejo 15, use a repository-owner token restricted to this repository with `write:repository` and `write:issue` to publish the preview branch and comment. |
 | `PROTECT_PRODUCTION` | Variable | Optional. Defaults to `true`. Set to `false` for public production. |
 
 Use these permissions for the deployment token:
 
-- **Workers → Admin** at the Workers product scope if CI will create either Worker. Once both `caden-portfolio-preview` and `caden-portfolio-production` exist, switch to **Workers → Editor** at the same scope. Custom domains currently require product-level access. [Workers roles](https://developers.cloudflare.com/workers/authorization/workers/)
+- **Workers → Admin** at the Workers product scope so CI can create and remove each PR's Worker. [Workers roles](https://developers.cloudflare.com/workers/authorization/workers/)
 - **Account → Access: Apps and Policies → Edit** on the account that owns the site. The deploy script manages the hostname-wide Access applications and their email allowlists. [API token permissions](https://developers.cloudflare.com/fundamentals/api/reference/permissions/)
-- **Zone → Workers Routes → Edit** scoped to `rothzeid.com` so Wrangler can attach the two custom domains. Cloudflare's API documentation calls this permission `Workers Routes Write`. [Custom domain permissions](https://developers.cloudflare.com/workers/authorization/workers/#routes-and-custom-domains)
+- **Zone → Workers Routes → Edit** scoped to `rothzeid.com` so CI can manage the custom domains. Cloudflare's API documentation calls this permission `Workers Routes Write`. [Custom domain permissions](https://developers.cloudflare.com/workers/authorization/workers/#routes-and-custom-domains)
 
-Push the revision to `preview` first. Its deploy step configures Access for the entire hostname before Wrangler uploads the assets and attaches the custom domain. The same sequence runs on `main`. Automatic `workers.dev` and version-preview URLs are disabled. Review any existing DNS records and path-specific Access policies on these hostnames before the first cutover. [Cloudflare Access for Workers](https://developers.cloudflare.com/workers/configuration/cloudflare-access/)
+Each private deployment configures Access for the entire hostname before Wrangler uploads the assets and attaches the custom domain. Automatic `workers.dev` and version-preview URLs are disabled. Review any existing DNS records and path-specific Access policies on these hostnames before the first cutover. [Cloudflare Access for Workers](https://developers.cloudflare.com/workers/configuration/cloudflare-access/)
 
 After deploying, visit `/` and `/projects.json` on each hostname in a signed-out browser. Both should require sign-in and load after authentication with an approved address.
 

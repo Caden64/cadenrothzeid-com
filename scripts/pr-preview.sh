@@ -6,24 +6,29 @@ set -euo pipefail
 branch="previews/pr-$PR_NUMBER"
 ref="refs/heads/$branch"
 repository="${FORGEJO_SERVER_URL%/}/$FORGEJO_REPOSITORY"
+repo_token=$FORGEJO_TOKEN
+fork_token=${PREVIEW_REPO_TOKEN:-}
+git_user=x-access-token
+# Only Git and the Forgejo API client receive a repository credential.
+unset FORGEJO_TOKEN GITHUB_TOKEN PREVIEW_REPO_TOKEN
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 
 # Scope credentials to this repository and keep them out of git's arguments and config files.
 remote_git() {
-  PREVIEW_GIT_AUTH="Authorization: Basic $(printf 'x-access-token:%s' "$FORGEJO_TOKEN" | base64 -w0)" \
+  PREVIEW_GIT_AUTH="Authorization: Basic $(printf '%s:%s' "$git_user" "$repo_token" | base64 -w0)" \
     git --config-env="http.$remote.extraheader=PREVIEW_GIT_AUTH" "$@"
 }
 
 preview_api() {
-  node --input-type=module - "$@" <<'JS'
+  PREVIEW_API_TOKEN="$repo_token" PREVIEW_API_USER="$git_user" node --input-type=module - "$@" <<'JS'
 const [operation, sha] = process.argv.slice(2);
-const { FORGEJO_SERVER_URL, FORGEJO_REPOSITORY, FORGEJO_TOKEN, PR_NUMBER } = process.env;
+const { FORGEJO_SERVER_URL, FORGEJO_REPOSITORY, PREVIEW_API_TOKEN, PREVIEW_API_USER, PR_NUMBER } = process.env;
 const base = `${FORGEJO_SERVER_URL.replace(/\/$/, "")}/api/v1/repos/${FORGEJO_REPOSITORY}`;
 async function request(path, method = "GET", body) {
   const response = await fetch(base + path, {
     method, redirect: "error", signal: AbortSignal.timeout(30000),
-    headers: { Authorization: `token ${FORGEJO_TOKEN}`, "Content-Type": "application/json" },
+    headers: { Authorization: `token ${PREVIEW_API_TOKEN}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
   if (!response.ok) throw new Error(`Forgejo ${method} ${path} returned ${response.status}`);
@@ -35,8 +40,9 @@ if (operation === "state") {
     throw new Error("Unexpected pull request state or head revision.");
   }
   const branch = `previews/pr-${PR_NUMBER}`;
-  const collision = pr.base.ref === branch || (pr.head?.repo?.id === pr.base.repo.id && pr.head.ref === branch);
-  console.log(pr.state, pr.head?.sha || "-", collision ? "reserved" : "available");
+  const fork = pr.head?.repo?.id !== pr.base.repo.id;
+  const collision = pr.base.ref === branch || (!fork && pr.head.ref === branch);
+  console.log(pr.state, pr.head?.sha || "-", collision ? "reserved" : "available", fork ? "fork" : "local");
 } else {
   const marker = "<!-- forgejo-portfolio-pr-preview -->";
   const url = `https://pr-${PR_NUMBER}-preview.rothzeid.com`;
@@ -44,9 +50,11 @@ if (operation === "state") {
     ? "The Cloudflare preview was removed when this pull request closed."
     : `[Open the Cloudflare preview](${url}) for commit \`${sha.slice(0, 12)}\`.`);
   const path = `/issues/${PR_NUMBER}/comments`;
+  const authors = ["forgejo-actions", "gitea-actions"];
+  if (PREVIEW_API_USER !== "x-access-token") authors.push(PREVIEW_API_USER.toLowerCase());
   for (let page = 1; ; page++) {
     const comments = await request(`${path}?limit=50&page=${page}`);
-    const existing = comments.find(c => ["forgejo-actions", "gitea-actions"].includes(c.user?.login) && c.body?.startsWith(marker));
+    const existing = comments.find(c => authors.includes(c.user?.login?.toLowerCase()) && c.body?.startsWith(marker));
     if (existing) {
       if (body !== existing.body) await request(`/issues/comments/${existing.id}`, "PATCH", { body });
       break;
@@ -62,7 +70,13 @@ JS
 
 # A delayed event or rerun reconciles the live PR, even after a close or reopen.
 initial=$(preview_api state)
-read -r state head availability <<< "$initial"
+read -r state head availability source <<< "$initial"
+if [[ $source == fork ]]; then
+  : "${fork_token:?Set the PREVIEW_REPO_TOKEN secret for fork previews.}"
+  git_user=${FORGEJO_REPOSITORY%%/*}
+  repo_token=$fork_token
+fi
+unset fork_token
 owner="Cloudflare preview for $FORGEJO_REPOSITORY#$PR_NUMBER"
 bot_email=forgejo-actions@localhost
 remote="$repository.git"
