@@ -154,9 +154,12 @@
         const temp = h("textarea", { readonly: true, style: "position:fixed;opacity:0" });
         temp.value = address;
         document.body.appendChild(temp);
-        temp.select();
-        document.execCommand("copy");
-        temp.remove();
+        try {
+          temp.select();
+          if (!document.execCommand("copy")) throw new Error("Copy failed");
+        } finally {
+          temp.remove();
+        }
       }
       if (labelEl) {
         const prev = labelEl.textContent;
@@ -164,6 +167,7 @@
         window.setTimeout(() => { labelEl.textContent = prev; }, 1800);
       }
       showToast("Email copied to clipboard");
+      window.portfolioAnalytics?.capture("contact_intent", { method: "copy" });
     } catch {
       showToast("Could not copy email");
     }
@@ -493,6 +497,7 @@
           {
             class: "card-ext-link",
             href: project.url,
+            "data-project-slug": project.slug,
             target: "_blank",
             rel: "noopener noreferrer",
             "aria-label": `Open external link for ${project.title}`,
@@ -591,6 +596,7 @@
     el.modalFooterActions.hidden = !project.url;
     if (project.url) {
       el.modalUrlLink.href = project.url;
+      el.modalUrlLink.dataset.projectSlug = project.slug;
       el.modalUrlLabel.textContent = externalUrlLabel(project.url);
     }
 
@@ -598,6 +604,18 @@
 
     const targetHash = `#project-${project.slug}`;
     if (window.location.hash !== targetHash) window.history.replaceState(null, "", targetHash);
+    window.portfolioAnalytics?.capture("project_viewed", { project_slug: project.slug });
+  }
+
+  function trackLinkActivation(evt) {
+    if (evt.type === "auxclick" && evt.button !== 1) return;
+    const link = evt.target.closest?.("a[href]");
+    if (!link) return;
+    if (link.protocol === "mailto:") {
+      window.portfolioAnalytics?.capture("contact_intent", { method: "mailto" });
+    } else if (link.dataset.projectSlug && /^(www\.)?github\.com$/.test(link.hostname) && /^\/[^/]+\/[^/]+/.test(link.pathname)) {
+      window.portfolioAnalytics?.capture("project_repo_clicked", { project_slug: link.dataset.projectSlug });
+    }
   }
 
   function openProjectModal(filteredIdx, triggerEl = null) {
@@ -706,6 +724,9 @@
     renderStatusMessage("Unable to load projects", "Could not fetch ./projects.json right now.", "Try again", loadPortfolioData);
   }
 
+  // Card links stop propagation so that visiting a repo doesn't also open the details.
+  document.addEventListener("click", trackLinkActivation, true);
+  document.addEventListener("auxclick", trackLinkActivation, true);
   setupModalEvents();
   loadPortfolioData();
 })();

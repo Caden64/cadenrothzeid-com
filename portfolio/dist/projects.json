@@ -1,1 +1,26 @@
-[]
+[
+  {
+    "title": "HnH Microlab",
+    "image": "images/hnh-microlab.png",
+    "summary": "A capture-the-flag lab that gives each team an isolated Firecracker microVM for each challenge.",
+    "details": "Ansible configures DNS, certificates, a web proxy and Git hosting on Debian. An rCTF extension schedules challenge VMs across hosts, expires them when time runs out and recovers them after interruptions.",
+    "tags": [
+      "Ansible",
+      "Firecracker",
+      "TypeScript",
+      "CTF"
+    ],
+    "url": "https://github.com/Caden64/microlab-ansible"
+  },
+  {
+    "title": "DEF CON 34 NixOS",
+    "image": "images/def-con-34-nixos.png",
+    "summary": "A reproducible NixOS setup for my Framework Laptop 16 at DEF CON 34, available as an installed system or a bootable live image.",
+    "details": "Both builds use the same Nix flake to configure the desktop, command-line tools and Neovim environment.",
+    "tags": [
+      "Nix",
+      "Linux"
+    ],
+    "url": "https://github.com/Caden64/dc34-nixos"
+  }
+]

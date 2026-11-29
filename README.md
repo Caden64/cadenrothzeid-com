@@ -20,3 +20,11 @@ Edit `portfolio/dist/profile.json` to change the introduction, GitHub link, or e
 ## Hosting
 
 Deploy `portfolio/dist/` to your static web host. The editor runs locally and lives outside the published directory.
+
+### PostHog analytics
+
+The public portfolio uses PostHog Cloud US. To change projects, update the analytics script's `data-project-token` and `data-api-host` in `portfolio/dist/index.html`. Use a public project token. An empty token disables collection.
+
+Analytics loads only on `caden.rothzeid.com`. Local and preview hosts skip collection. Session replay follows the project's **Record user sessions** setting. The portfolio captures pageviews, page leaves, interactions and web vitals, and masks form inputs during replay.
+
+Project detail views and repository clicks emit `project_viewed` and `project_repo_clicked`, both with `project_slug`. Email link clicks and successful clipboard copies emit `contact_intent` with `method` set to `mailto` or `copy`. After deployment, verify the events and a recording from the production hostname.
