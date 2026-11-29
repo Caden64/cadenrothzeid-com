@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import base from "../wrangler.json" with { type: "json" };
-import { accountRequest, configureAccess } from "./configure-cloudflare.mjs";
+import { accountRequest, configureAccess, previewDomain, protectPreviews } from "./configure-cloudflare.mjs";
 
 function preview(number) {
   if (!/^[1-9]\d*$/.test(number) || !Number.isSafeInteger(Number(number))) {
@@ -57,29 +57,83 @@ async function workerDomain({ host, worker }) {
   return atHost.result[0];
 }
 
-export async function deployPreview(number, source, publish = directory => {
+export function publishPreview(directory, number, execute = execFileSync) {
   const wrangler = fileURLToPath(new URL("../node_modules/wrangler/bin/wrangler.js", import.meta.url));
-  execFileSync(process.execPath, [wrangler, "deploy", "--config", "wrangler.json"], { cwd: directory, stdio: "inherit" });
-}) {
-  const target = preview(number);
+  preview(number);
+  const output = execute(process.execPath, [wrangler, "preview", "--name", `pr-${number}`, "--ignore-base-config", "--json", "--config", "wrangler.json"], {
+    cwd: directory, stdio: ["ignore", "pipe", "inherit"], encoding: "utf8",
+  });
+  const result = JSON.parse(output);
+  const expected = `https://pr-${number}.${previewDomain}`;
+  const urls = [...(result.preview?.urls ?? []), ...(result.deployment?.urls ?? [])];
+  if (!result.preview?.urls?.includes(expected) || urls.some(url => {
+    const parsed = new URL(url);
+    return parsed.protocol !== "https:" || !parsed.hostname.endsWith(`.${previewDomain}`);
+  })) {
+    throw new Error("Preview URL is not ready or an unexpected host is enabled. Keeping the legacy preview; retry after domain provisioning.");
+  }
+}
+
+async function configurePreviewDomain() {
+  const worker = base.env.production.name;
+  const [{ result: subdomain }, atHost, onWorker] = await Promise.all([
+    accountRequest(`/workers/scripts/${worker}/subdomain`),
+    accountRequest(`/workers/domains?hostname=${previewDomain}`),
+    accountRequest(`/workers/domains?service=${worker}`),
+  ]);
+  if (subdomain.enabled !== false || subdomain.previews_enabled !== false) {
+    throw new Error("Disable workers.dev and version URLs before publishing private previews.");
+  }
+  const productionHost = base.env.production.routes[0].pattern;
+  const production = onWorker.result.find(d => d.hostname === productionHost);
+  if (!production?.zone_id || production.service !== worker || production.previews_enabled !== false ||
+      onWorker.result_info?.total_pages > 1 || atHost.result_info?.total_pages > 1 || atHost.result.length > 1 ||
+      onWorker.result.some(d => d.hostname !== productionHost && d.hostname !== previewDomain) ||
+      atHost.result.some(d => d.service !== worker || d.hostname !== previewDomain || d.enabled !== false)) {
+    throw new Error("Conflicting Worker preview domains. Production routing was not changed.");
+  }
+  await protectPreviews();
+  if (atHost.result[0]?.previews_enabled !== true) {
+    // Attach only the preview hostname; never upload or deploy a production version.
+    await accountRequest("/workers/domains", "PUT", {
+      hostname: previewDomain, service: worker, zone_id: production.zone_id,
+      environment: "production", enabled: false, previews_enabled: true,
+    });
+  }
+}
+
+export async function deployPreview(number, source, publish = publishPreview) {
+  preview(number);
   const directory = await mkdtemp(join(tmpdir(), "portfolio-pr-"));
   try {
     await copyAssets(source, join(directory, "assets"));
     await writeFile(join(directory, "wrangler.json"), JSON.stringify({
-      name: target.worker, compatibility_date: base.compatibility_date,
+      name: base.env.production.name, compatibility_date: base.compatibility_date,
       workers_dev: false, preview_urls: false, assets: { directory: "./assets" },
-      routes: [{ pattern: target.host, custom_domain: true, enabled: true, previews_enabled: false }],
+      previews: {},
     }));
-    await workerDomain(target);
-    await configureAccess(target.host, target.appName, true);
-    await publish(directory);
-    console.log(`Deployed PR ${number} to https://${target.host}`);
+    await configurePreviewDomain();
+    await publish(directory, number);
+    // Only retire the old PR Worker after the native preview was published.
+    await deleteLegacyPreview(number);
+    console.log(`Deployed PR ${number} to https://pr-${number}.${previewDomain}`);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
 }
 
 export async function deletePreview(number) {
+  preview(number);
+  try {
+    await accountRequest(`/workers/workers/${base.env.production.name}/previews/pr-${number}`, "DELETE");
+  } catch (error) {
+    if (error.status !== 404 || !error.codes?.includes(10025)) throw error;
+  }
+  // The shared preview domain and wildcard Access app must survive other PRs closing.
+  await deleteLegacyPreview(number);
+}
+
+export async function deleteLegacyPreview(number) {
   const target = preview(number);
   const domain = await workerDomain(target);
   if (domain) await accountRequest(`/workers/domains/${encodeURIComponent(domain.id)}`, "DELETE");

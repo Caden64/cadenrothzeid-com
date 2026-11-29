@@ -45,7 +45,7 @@ if (operation === "state") {
   console.log(pr.state, pr.head?.sha || "-", collision ? "reserved" : "available", fork ? "fork" : "local");
 } else {
   const marker = "<!-- forgejo-portfolio-pr-preview -->";
-  const url = `https://pr-${PR_NUMBER}-preview.rothzeid.com`;
+  const url = `https://pr-${PR_NUMBER}.previews.rothzeid.com`;
   const body = marker + "\n" + (operation === "closed"
     ? "The Cloudflare preview was removed when this pull request closed."
     : `[Open the Cloudflare preview](${url}) for commit \`${sha.slice(0, 12)}\`.`);

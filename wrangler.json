@@ -16,8 +16,10 @@
     },
     "production": {
       "name": "caden-portfolio-production",
+      "previews": {},
       "routes": [
-        { "pattern": "caden.rothzeid.com", "custom_domain": true, "enabled": true, "previews_enabled": false }
+        { "pattern": "caden.rothzeid.com", "custom_domain": true, "enabled": true, "previews_enabled": false },
+        { "pattern": "previews.rothzeid.com", "custom_domain": true, "enabled": false, "previews_enabled": true }
       ]
     }
   }

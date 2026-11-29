@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promis
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { configure } from "../scripts/configure-cloudflare.mjs";
-import { deployPreview, deletePreview } from "../scripts/pr-worker.mjs";
+import { deployPreview, deletePreview, deleteLegacyPreview, publishPreview } from "../scripts/pr-worker.mjs";
 import config from "../wrangler.json" with { type: "json" };
 
 function application(environment) {
@@ -45,14 +45,14 @@ function mockCloudflare(t, responses, settings = {}) {
 const success = result => ({ success: true, result });
 
 test("production defaults to a hostname-wide policy for only the allowed emails", async t => {
-  const calls = mockCloudflare(t, [success([]), success({ id: "new-app" })], {
+  const calls = mockCloudflare(t, [success([]), success({}), success([]), success({ id: "new-app" })], {
     ACCESS_ALLOWED_EMAILS: "Viewer@example.com, viewer@example.com",
     PROTECT_PRODUCTION: "",
   });
   await configure("production");
-  assert.deepEqual(calls.map(call => call.method), ["GET", "POST"]);
+  assert.deepEqual(calls.map(call => call.method), ["GET", "POST", "GET", "POST"]);
   const desired = application("production");
-  const body = calls[1].body;
+  const body = calls[3].body;
   assert.equal(body.domain, desired.domain);
   assert.deepEqual(body.destinations, desired.destinations);
   assert.equal(body.policies.length, 1);
@@ -74,11 +74,11 @@ test("preview stays private when production is public and an unchanged policy ne
 
 test("the public switch removes only the production application", async t => {
   const calls = mockCloudflare(t, [
-    success([application("preview"), application("production")]), success({}),
+    success([]), success({}), success([application("preview"), application("production")]), success({}),
   ], { PROTECT_PRODUCTION: "false" });
   await configure("production");
-  assert.deepEqual(calls.map(call => call.method), ["GET", "DELETE"]);
-  assert.match(calls[1].pathname, /\/access\/apps\/production-id$/);
+  assert.deepEqual(calls.map(call => call.method), ["GET", "POST", "GET", "DELETE"]);
+  assert.match(calls[3].pathname, /\/access\/apps\/production-id$/);
 });
 
 test("an allowlist change updates the existing preview policy", async t => {
@@ -99,11 +99,11 @@ test("a conflicting path on a later results page prevents any write", async t =>
   const app = application("production");
   const conflict = { type: "self_hosted", name: "Existing application", domain: app.domain + "/admin" };
   const calls = mockCloudflare(t, [
-    { ...success([app]), result_info: { total_pages: 2 } },
+    success([]), success({}), { ...success([app]), result_info: { total_pages: 2 } },
     { ...success([conflict]), result_info: { total_pages: 2 } },
   ], { PROTECT_PRODUCTION: "false" });
   await assert.rejects(configure("production"), /Conflicting Access application/);
-  assert.deepEqual(calls.map(call => [call.method, call.searchParams.get("page")]), [["GET", "1"], ["GET", "2"]]);
+  assert.deepEqual(calls.slice(2).map(call => [call.method, call.searchParams.get("page")]), [["GET", "1"], ["GET", "2"]]);
 });
 
 test("an Access API failure rejects the deployment prerequisite", async t => {
@@ -126,28 +126,47 @@ async function assetDirectory(t) {
   return directory;
 }
 
-test("PR deploy publishes an isolated static site after Access is installed", async t => {
-  const source = await assetDirectory(t);
-  const calls = mockCloudflare(t, [success([]), success([]), success([]), success({})], { PROTECT_PRODUCTION: "false" });
+const productionDomain = { hostname: "caden.rothzeid.com", service: config.env.production.name, zone_id: "zone-id", previews_enabled: false };
+const nativePrerequisites = () => [success({ enabled: false, previews_enabled: false }), success([]), success([productionDomain])];
+const legacyAbsent = () => [success([]), success([]), Response.json({ success: false, errors: [{ code: 10007 }] }, { status: 404 }), success([])];
+
+test("PR deploy protects all preview URLs before attaching the preview-only domain and publishing", async t => {
+  const calls = mockCloudflare(t, [...nativePrerequisites(), success([]), success({}), success({}), ...legacyAbsent()], { PROTECT_PRODUCTION: "false" });
   let staged;
-  await deployPreview("17", source, async directory => {
+  await deployPreview("17", await assetDirectory(t), async (directory, number) => {
     staged = directory;
-    assert.equal(calls.at(-1).method, "POST");
-    assert.equal(calls.at(-1).body.domain, prDomain.hostname);
+    assert.equal(number, "17");
+    assert.equal(calls[4].body.domain, "*.previews.rothzeid.com");
+    assert.deepEqual(calls[5].body, { hostname: "previews.rothzeid.com", service: config.env.production.name, zone_id: "zone-id", environment: "production", enabled: false, previews_enabled: true });
     const worker = JSON.parse(await readFile(join(directory, "wrangler.json"), "utf8"));
-    assert.equal(worker.name, prDomain.service);
+    assert.equal(worker.name, config.env.production.name);
     assert.equal(worker.workers_dev, false);
     assert.equal(worker.preview_urls, false);
-    assert.deepEqual(worker.routes, [{ pattern: prDomain.hostname, custom_domain: true, enabled: true, previews_enabled: false }]);
+    assert.deepEqual(worker.previews, {});
+    assert.equal(worker.routes, undefined);
     assert.equal(await readFile(join(directory, worker.assets.directory, "index.html"), "utf8"), "<h1>PR preview</h1>");
   });
+  assert.ok(calls.filter(c => c.method === "DELETE").every(c => !c.pathname.endsWith(config.env.production.name)));
   await assert.rejects(readFile(join(staged, "wrangler.json")), { code: "ENOENT" });
 });
 
-test("PR deploy stops before publishing on an Access error", async t => {
-  const calls = mockCloudflare(t, [success([]), success([]), success([]), { success: false, errors: [{ message: "Access denied" }] }]);
+test("PR deploy stops before domain changes or publication when Access fails", async t => {
+  const calls = mockCloudflare(t, [...nativePrerequisites(), success([]), { success: false, errors: [{ message: "Access denied" }] }]);
   await assert.rejects(deployPreview("17", await assetDirectory(t), () => assert.fail("published")), /Access denied/);
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 5);
+});
+
+test("PR deploy refuses alternative public URLs", async t => {
+  const responses = nativePrerequisites();
+  responses[0] = success({ enabled: false, previews_enabled: true });
+  const calls = mockCloudflare(t, responses);
+  await assert.rejects(deployPreview("17", await assetDirectory(t), () => assert.fail("published")), /Disable workers.dev/);
+  assert.ok(calls.every(c => c.method === "GET"));
+});
+
+test("PR deploy refuses a more specific Access application that could bypass the wildcard", async t => {
+  mockCloudflare(t, [...nativePrerequisites(), success([{ type: "self_hosted", name: "Other", domain: "pr-17.previews.rothzeid.com/admin" }])]);
+  await assert.rejects(deployPreview("17", await assetDirectory(t), () => assert.fail("published")), /Conflicting Access/);
 });
 
 test("PR deploy rejects Cloudflare control files before calling Cloudflare", async t => {
@@ -172,7 +191,7 @@ test("PR deploy rejects symlinked entries and asset root ancestors", async t => 
 test("PR cleanup detaches the hostname and deletes its Worker before removing Access", async t => {
   const calls = mockCloudflare(t, [success([prDomain]), success([prDomain]), success({}),
     new Response(null, { status: 204 }), success([prApp, application("production")]), success({})]);
-  await deletePreview("17");
+  await deleteLegacyPreview("17");
   assert.deepEqual(calls.filter(call => call.method === "DELETE").map(call => call.pathname), [
     "/client/v4/accounts/test-account/workers/domains/domain-123",
     "/client/v4/accounts/test-account/workers/scripts/caden-portfolio-pr-17",
@@ -183,20 +202,61 @@ test("PR cleanup detaches the hostname and deletes its Worker before removing Ac
 test("PR cleanup tolerates an already removed Worker", async t => {
   const absent = Response.json({ success: false, errors: [{ code: 10007, message: "Missing Worker" }] }, { status: 404 });
   const calls = mockCloudflare(t, [success([]), success([]), absent, success([])]);
-  await deletePreview("17");
+  await deleteLegacyPreview("17");
   assert.equal(calls.at(-1).method, "GET");
   assert.match(calls.at(-1).pathname, /\/access\/apps$/);
 });
 
 test("PR cleanup preserves Access when Worker removal fails", async t => {
   const calls = mockCloudflare(t, [success([]), success([]), { success: false, errors: [{ message: "In use" }] }]);
-  await assert.rejects(deletePreview("17"), /In use/);
+  await assert.rejects(deleteLegacyPreview("17"), /In use/);
   assert.equal(calls.length, 3);
 });
 
 test("PR cleanup rejects mismatched domains and invalid PR numbers", async t => {
   const calls = mockCloudflare(t, [success([{ ...prDomain, service: "production" }]), success([])]);
-  await assert.rejects(deletePreview("17"), /Conflicting Worker/);
-  await assert.rejects(deletePreview("../"), /decimal PR number/);
+  await assert.rejects(deleteLegacyPreview("17"), /Conflicting Worker/);
+  await assert.rejects(deleteLegacyPreview("../"), /decimal PR number/);
   assert.deepEqual(calls.map(call => call.method), ["GET", "GET"]);
+});
+
+test("native cleanup deletes only the selected preview and keeps shared protection", async t => {
+  const calls = mockCloudflare(t, [new Response(null, { status: 204 }), ...legacyAbsent()]);
+  await deletePreview("17");
+  assert.equal(calls[0].pathname, "/client/v4/accounts/test-account/workers/workers/" + config.env.production.name + "/previews/pr-17");
+  assert.equal(calls[0].method, "DELETE");
+  assert.ok(calls.every(c => !(c.method === "DELETE" && c.pathname.includes("/access/apps/"))));
+});
+
+test("native cleanup tolerates an absent preview but stops on other errors", async t => {
+  mockCloudflare(t, [Response.json({ success: false, errors: [{ code: 10025 }] }, { status: 404 }), ...legacyAbsent()]);
+  await deletePreview("17");
+});
+
+test("native cleanup does not retire legacy resources after a deletion failure", async t => {
+  const calls = mockCloudflare(t, [{ success: false, errors: [{ message: "Permission denied" }] }]);
+  await assert.rejects(deletePreview("17"), /Permission denied/);
+  assert.equal(calls.length, 1);
+  await assert.rejects(deletePreview("../"), /decimal PR number/);
+});
+
+test("Wrangler publishes a named native preview without deploying production", () => {
+  publishPreview("staged", "17", (executable, args, options) => {
+    assert.equal(executable, process.execPath);
+    assert.deepEqual(args.slice(1), ["preview", "--name", "pr-17", "--ignore-base-config", "--json", "--config", "wrangler.json"]);
+    assert.equal(options.cwd, "staged");
+    return JSON.stringify({ preview: { urls: ["https://pr-17.previews.rothzeid.com"] }, deployment: { urls: ["https://abc-pr-17.previews.rothzeid.com"] } });
+  });
+});
+
+test("publishing requires the expected private URL before legacy cleanup", () => {
+  for (const urls of [[], ["https://pr-17.previews.rothzeid.com", "https://other.workers.dev"]]) {
+    assert.throws(() => publishPreview("staged", "17", () => JSON.stringify({ preview: { urls } })), /Preview URL is not ready/);
+  }
+});
+
+test("failed upload leaves the old PR Worker in place", async t => {
+  const calls = mockCloudflare(t, [...nativePrerequisites(), success([]), success({}), success({})]);
+  await assert.rejects(deployPreview("17", await assetDirectory(t), () => { throw new Error("Upload failed"); }), /Upload failed/);
+  assert.ok(calls.every(c => c.method !== "DELETE"));
 });

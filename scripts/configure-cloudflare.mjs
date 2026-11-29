@@ -37,16 +37,28 @@ function allowedEmails() {
   return emails;
 }
 
+export const previewDomain = "previews.rothzeid.com";
+export const previewAccessName = "Caden portfolio (PR previews)";
+
+export async function protectPreviews() {
+  // Covers stable PR URLs and immutable deployment URLs. Keep this policy on cleanup.
+  await configureAccess(`*.${previewDomain}`, previewAccessName, true);
+}
+
 export async function configure(environment) {
   if (!["preview", "production"].includes(environment)) {
     throw new Error("Usage: node scripts/configure-cloudflare.mjs preview|production");
   }
   const settings = { ...config, ...config.env[environment] };
   const domain = settings.routes?.[0];
+  const previewRoute = settings.routes?.[1];
+  const validPreviewRoute = environment === "production" && settings.routes?.length === 2 &&
+    previewRoute.pattern === previewDomain && previewRoute.custom_domain === true &&
+    previewRoute.enabled === false && previewRoute.previews_enabled === true;
   if (settings.workers_dev !== false || settings.preview_urls !== false || settings.route ||
-      settings.routes?.length !== 1 || domain.custom_domain !== true || domain.enabled === false || domain.previews_enabled !== false ||
+      (settings.routes?.length !== 1 && !validPreviewRoute) || domain.custom_domain !== true || domain.enabled === false || domain.previews_enabled !== false ||
       !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(domain.pattern)) {
-    throw new Error("Configure one exact Worker custom domain and disable alternative deployment URLs.");
+    throw new Error("Configure the production hostname and optional preview-only domain; disable alternative deployment URLs.");
   }
   const host = domain.pattern;
 
@@ -55,6 +67,7 @@ export async function configure(environment) {
     throw new Error("PROTECT_PRODUCTION must be true or false.");
   }
   const protect = environment === "preview" || protectProduction === "true";
+  if (validPreviewRoute) await protectPreviews();
   await configureAccess(host, `Caden portfolio (${environment})`, protect);
 }
 
@@ -70,7 +83,11 @@ export async function configureAccess(host, name, protect) {
     for (const candidate of data.result) {
       const destinations = candidate.destinations ?? [];
       const uris = [candidate.domain, ...(candidate.self_hosted_domains ?? []), ...destinations.map(d => d.uri)].filter(Boolean);
-      if (candidate.name !== name && !uris.some(uri => uri.split("/")[0] === host)) continue;
+      const overlaps = uri => {
+        const hostname = uri.split("/")[0];
+        return hostname === host || (host.startsWith("*.") && hostname.endsWith(host.slice(1)));
+      };
+      if (candidate.name !== name && !uris.some(overlaps)) continue;
       if (app || candidate.type !== "self_hosted" || candidate.name !== name || candidate.domain !== host ||
           uris.some(uri => uri !== host) || destinations.some(d => d.type !== "public" || d.overrides?.length)) {
         throw new Error(`Conflicting Access application for ${host}. Review its name, destinations, and path rules.`);
