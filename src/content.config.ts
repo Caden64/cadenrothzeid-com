@@ -1,5 +1,5 @@
 import { defineCollection } from 'astro:content';
-import { file } from 'astro/loaders';
+import { file, glob } from 'astro/loaders';
 import { z } from 'astro/zod';
 import { externalHref, imageHref, isDate, isSlug } from './lib/content.mjs';
 import { projectLoader } from './lib/project-loader';
@@ -71,4 +71,23 @@ const profile = defineCollection({
   loader: file('public/profile.json', { parser: (source) => ({ site: JSON.parse(source) }) }),
 });
 
-export const collections = { projects, profile };
+// Long-form profile pages: about.md, stack.md and focus.md in src/content/pages/ render at
+// /about, /stack and /focus. Put a photo beside the file and reference it as ./photo.jpg.
+const pages = defineCollection({
+  loader: glob({ base: './src/content/pages', pattern: '*.md' }),
+  schema: ({ image }) =>
+    z
+      .strictObject({
+        title: text.min(1),
+        summary: text.min(1),
+        photo: image().optional(),
+        photoAlt: text.optional(),
+        updated: date.optional(),
+      })
+      .refine((item) => !item.photo || Boolean(item.photoAlt), {
+        message: 'Describe the photo in photoAlt.',
+        path: ['photoAlt'],
+      }),
+});
+
+export const collections = { projects, profile, pages };

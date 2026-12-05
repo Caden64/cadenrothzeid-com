@@ -4,9 +4,14 @@ import ExternalLink from '../components/ExternalLink.astro';
 import Icon from '../components/Icon.astro';
 import ProjectCard from '../components/ProjectCard.astro';
 import SiteLayout from '../layouts/SiteLayout.astro';
-import { getSiteContent, publishedProjects } from '../lib/site';
+import { Image } from 'astro:assets';
+import { getProfilePage, getSiteContent, publishedProjects } from '../lib/site';
 
 const { profile, projects } = await getSiteContent();
+const [aboutPage, stackPage, focusPage] = await Promise.all(
+  (['about', 'stack', 'focus'] as const).map((id) => getProfilePage(id)),
+);
+const aboutPhoto = aboutPage?.data.photo;
 const selected = publishedProjects(projects).sort(
   (a, b) => Number(b.featured) - Number(a.featured),
 );
@@ -16,8 +21,9 @@ for (const project of selected)
 const tags = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 const stackTags = new Map(tags.map(([tag]) => [tag.toLowerCase(), tag]));
 const name = profile.name.split(/\s+/);
+const aboutText = profile.about || aboutPage?.data.summary || '';
+const showAbout = Boolean(aboutText || aboutPhoto);
 const info = [
-  { id: 'about', title: 'About', text: profile.about },
   { id: 'now', title: 'Now', text: profile.now },
   { id: 'availability', title: 'Availability', text: profile.availability },
 ].filter((item) => item.text);
@@ -43,17 +49,17 @@ const schema = {
   imageAlt={`${profile.name} portfolio`}
   schema={schema}
   home
-  compact={!selected.length && !info.length}
+  compact={!selected.length && !info.length && !showAbout}
 >
   <Fragment slot="nav">
-    {selected.length > 0 && (
-      <a class="nav-link" href="#work">
-        Work
+    {showAbout && (
+      <a class="nav-link" href={aboutPage ? '/about' : '#about'}>
+        About
       </a>
     )}
-    {profile.about && (
-      <a class="nav-link" href="#about">
-        About
+    {selected.length > 0 && (
+      <a class="nav-link nav-link-optional" href="#work">
+        Work
       </a>
     )}
     {profile.resume && (
@@ -96,13 +102,25 @@ const schema = {
           </div>
           {profile.focus && (
             <div class:list={['tile tile-focus', { 'tile-side-full': !profile.stack.length }]}>
-              <span class="tile-label">Focus</span>
+              {focusPage ? (
+                <a class="tile-label tile-label-link" href="/focus">
+                  Focus <span aria-hidden="true">→</span>
+                </a>
+              ) : (
+                <span class="tile-label">Focus</span>
+              )}
               <p class="focus-heading">{profile.focus}</p>
             </div>
           )}
           {profile.stack.length > 0 && (
             <div class:list={['tile tile-stack', { 'tile-side-full': !profile.focus }]}>
-              <span class="tile-label">Stack</span>
+              {stackPage ? (
+                <a class="tile-label tile-label-link" href="/stack">
+                  Stack <span aria-hidden="true">→</span>
+                </a>
+              ) : (
+                <span class="tile-label">Stack</span>
+              )}
               <ul class="stack-list" aria-label="Primary languages">
                 {profile.stack.map((item) => {
                   const tag = stackTags.get(item.toLowerCase());
@@ -129,6 +147,40 @@ const schema = {
         </div>
       </div>
     </section>
+    {showAbout && (
+      <div class="container profile-info">
+        <section
+          class:list={['tile', 'about-tile', { 'about-tile-photo': aboutPhoto }]}
+          id="about"
+          aria-labelledby="about-heading"
+        >
+          {aboutPhoto && (
+            <Image
+              class="about-photo"
+              src={aboutPhoto}
+              alt={aboutPage?.data.photoAlt ?? ''}
+              widths={[240, 480]}
+              sizes="240px"
+            />
+          )}
+          <div class="about-body">
+            <h2 class="section-title" id="about-heading">
+              About
+            </h2>
+            {aboutText.split(/\n\s*\n/).map((paragraph) => (
+              <p>{paragraph}</p>
+            ))}
+            {aboutPage && (
+              <p class="about-more">
+                <a class="btn btn-sm" href="/about">
+                  More about me
+                </a>
+              </p>
+            )}
+          </div>
+        </section>
+      </div>
+    )}
     {selected.length > 0 && (
       <section id="work" class="work-section" aria-labelledby="work-heading">
         <div class="container">

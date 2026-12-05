@@ -5,11 +5,13 @@ import { projectHref } from '../lib/content.mjs';
 
 interface Props {
   projects: Project[];
+  pages?: { href: string; label: string; keywords: string }[];
   contact: boolean;
 }
-const { projects, contact } = Astro.props;
+const { projects, pages = [], contact } = Astro.props;
 const entries = [
-  { href: '/', label: 'Home', keywords: 'portfolio about' },
+  { href: '/', label: 'Home', keywords: 'portfolio' },
+  ...pages,
   ...(projects.length ? [{ href: '/#work', label: 'Selected Work', keywords: 'projects' }] : []),
   ...(contact ? [{ href: '/#contact', label: 'Contact', keywords: 'email' }] : []),
   ...projects.map((project) => ({

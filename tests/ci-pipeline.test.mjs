@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -540,4 +540,28 @@ test('workflow actions stay pinned and unified state cache never trusts fork run
   assert.ok(saveStep.if.includes("steps.mark.outputs.save == 'true'"));
   assert.ok(saveStep.with.path.includes('~/.cache/portfolio-ci/state.json'));
   assert.ok(saveStep.with.path.includes('.cache/prettier/.prettier-cache'));
+});
+
+test('ci-validate partitions heavy unit tests so they never overlap post-build checks', () => {
+  const script = readFileSync(join(repository, 'scripts/ci-validate.sh'), 'utf8');
+  const match = script.match(/heavy_unit_set=\(([\s\S]*?)\)/);
+  assert.ok(match, 'heavy_unit_set must be defined in scripts/ci-validate.sh');
+
+  const heavyUnits = [...match[1].matchAll(/"([^"]+)"/g)].map(([, file]) => file);
+  assert.deepEqual(heavyUnits, [
+    'tests/frontend-interactions.test.mjs',
+    'tests/markdown-content.test.mjs',
+  ]);
+  for (const file of heavyUnits) {
+    assert.equal(existsSync(join(repository, file)), true, file);
+  }
+
+  const drainHeavyIndex = script.indexOf('finish_job "$heavy_idx"');
+  const launchPostIndex = script.indexOf('for i in "${!post_cmds[@]}"; do');
+  assert.ok(drainHeavyIndex !== -1, 'heavy unit job must be awaited before post-build checks');
+  assert.ok(launchPostIndex !== -1, 'post-build checks loop must exist');
+  assert.ok(
+    drainHeavyIndex < launchPostIndex,
+    'heavy unit tests must finish before post-build checks launch',
+  );
 });

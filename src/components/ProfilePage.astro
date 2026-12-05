@@ -1,0 +1,117 @@
+---
+import { Image } from 'astro:assets';
+import { render } from 'astro:content';
+import SiteLayout from '../layouts/SiteLayout.astro';
+import '../styles/markdown.css';
+import {
+  formatDate,
+  getProfilePage,
+  getProfilePages,
+  getSiteContent,
+  publishedProjects,
+  type ProfilePageId,
+} from '../lib/site';
+
+interface Props {
+  id: ProfilePageId;
+}
+
+const { id } = Astro.props;
+const entry = await getProfilePage(id);
+if (!entry) throw new Error(`Add src/content/pages/${id}.md to publish /${id}.`);
+const { profile, projects } = await getSiteContent();
+const { Content } = await render(entry);
+const { title, summary, photo, photoAlt, updated } = entry.data;
+const path = `/${id}`;
+const others = (await getProfilePages()).filter((page) => page.id !== id);
+const projectTags = new Map(
+  publishedProjects(projects).flatMap((project) =>
+    project.tags.map((tag) => [tag.toLowerCase(), tag] as const),
+  ),
+);
+const schema = {
+  '@context': 'https://schema.org',
+  '@type': id === 'about' ? 'AboutPage' : 'WebPage',
+  name: title,
+  description: summary,
+  url: new URL(path, Astro.site!).href,
+  ...(id === 'about' && {
+    mainEntity: {
+      '@type': 'Person',
+      name: profile.name,
+      url: Astro.site!.href,
+      sameAs: [profile.github, profile.linkedin].filter(Boolean),
+    },
+  }),
+};
+---
+
+<SiteLayout
+  title={`${title} · ${profile.name}`}
+  description={summary}
+  canonical={path}
+  imageAlt={`${title} — ${profile.name}`}
+  schema={schema}
+>
+  <Fragment slot="nav">
+    {others.map((page) => (
+      <a class="nav-link" href={`/${page.id}`}>
+        {page.data.title}
+      </a>
+    ))}
+    <a class="nav-link" href="/#work">
+      Projects
+    </a>
+  </Fragment>
+  <main id="main" class="container post-main profile-page" tabindex="-1">
+    <article aria-labelledby="page-title" data-profile-page={id}>
+      <header class:list={['post-heading', { 'profile-page-heading': photo }]}>
+        <div>
+          <p class="tile-label">{profile.name}</p>
+          <h1 id="page-title" class="post-title">
+            {title}
+          </h1>
+          <p class="post-summary">{summary}</p>
+          {id === 'focus' && profile.focus && <p class="focus-heading">{profile.focus}</p>}
+          {id === 'stack' && profile.stack.length > 0 && (
+            <ul class="stack-list" aria-label="Primary languages">
+              {profile.stack.map((item) => {
+                const tag = projectTags.get(item.toLowerCase());
+                return (
+                  <li>
+                    {tag ? (
+                      <a href={`/?tag=${encodeURIComponent(tag)}#work`}>{item}</a>
+                    ) : (
+                      <span>{item}</span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {updated && (
+            <div class="post-byline">
+              <span>
+                Updated <time datetime={updated}>{formatDate(updated)}</time>
+              </span>
+            </div>
+          )}
+        </div>
+        {photo && (
+          <figure class="profile-photo">
+            <Image
+              src={photo}
+              alt={photoAlt ?? ''}
+              widths={[320, 640]}
+              sizes="(max-width: 720px) 100vw, 320px"
+              loading="eager"
+            />
+          </figure>
+        )}
+      </header>
+      <div class="post-prose">
+        <Content />
+      </div>
+    </article>
+  </main>
+</SiteLayout>

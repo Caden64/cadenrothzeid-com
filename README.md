@@ -57,6 +57,19 @@ gallery:
 
 Edit `public/profile.json` to update the introduction, GitHub link, email, or other profile fields. Optional fields include `name`, `focus`, `stack`, `availability`, `about`, `now`, `linkedin`, and `resume`. Use a JSON array for `stack`. For a downloadable résumé, put the PDF in `public/` and use its relative filename as `resume`.
 
+The short `about` text appears in the About section of the home page, above Selected Work. The longer About, Stack, and Focus pages at `/about`, `/stack`, and `/focus` come from `about.md`, `stack.md`, and `focus.md` in `src/content/pages/`. Each file needs a `title` and a `summary`, accepts an optional quoted `updated` date, and holds the page body as Markdown. The build fails if one of these files is missing.
+
+To show a photo on the About page and the home page, put the image beside `about.md` and reference it with a relative path. Astro resizes it and converts it to WebP during the build, and `photoAlt` is required whenever `photo` is set.
+
+```yaml
+---
+title: About
+summary: Who I am, what I build, and how I approach security and systems work.
+photo: ./photo.jpg
+photoAlt: Caden Rothzeid at a Hackers and Hops meetup
+---
+```
+
 The site uses the profile email for `/.well-known/security.txt`. Review that contact and update `Expires` in `src/pages/.well-known/security.txt.ts` before it expires. Set the new date less than one year ahead.
 
 ## Cloudflare Workers

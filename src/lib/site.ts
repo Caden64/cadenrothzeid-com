@@ -30,6 +30,18 @@ export async function getSiteContent(): Promise<{ profile: Profile; projects: Pr
   return { profile: normalizeProfile(profile.data), projects };
 }
 
+export type ProfilePageId = 'about' | 'stack' | 'focus';
+export const profilePageIds: ProfilePageId[] = ['about', 'stack', 'focus'];
+
+export async function getProfilePage(id: ProfilePageId) {
+  return getEntry('pages', id);
+}
+
+export async function getProfilePages() {
+  const entries = await getCollection('pages');
+  return profilePageIds.flatMap((id) => entries.find((entry) => entry.id === id) ?? []);
+}
+
 export function publishedProjects(projects: Project[]) {
   return projects.filter((project) => !project.draft);
 }

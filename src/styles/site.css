@@ -1155,6 +1155,62 @@ html[data-js] .site-nav .icon-button[hidden] {
 .profile-info p:last-child {
   margin-bottom: 0;
 }
+.about-tile-photo {
+  display: grid;
+  grid-template-columns: minmax(0, 200px) minmax(0, 1fr);
+  gap: clamp(1rem, 3vw, 2rem);
+  align-items: start;
+}
+.about-photo,
+.profile-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border: 1px solid var(--border-strong);
+  box-shadow: 4px 4px 0 var(--shadow);
+}
+.about-more {
+  margin-top: 1.25rem;
+}
+.tile-label-link {
+  min-height: 44px;
+  color: inherit;
+  text-decoration: none;
+}
+.tile-label-link:hover {
+  color: var(--pink-bright);
+}
+.profile-page-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 240px);
+  gap: clamp(1.25rem, 4vw, 2.5rem);
+  align-items: start;
+}
+.profile-photo {
+  margin: 0;
+}
+.profile-page .post-heading {
+  margin-bottom: clamp(1.5rem, 4vw, 2.5rem);
+}
+.profile-page .post-heading .tile-label {
+  margin: 0 0 0.75rem;
+}
+.profile-page .stack-list,
+.profile-page .focus-heading {
+  margin-top: 1.25rem;
+}
+@media (max-width: 640px) {
+  .about-tile-photo,
+  .profile-page-heading {
+    grid-template-columns: 1fr;
+  }
+  .about-photo,
+  .profile-photo {
+    max-width: 200px;
+  }
+}
 .footer-links {
   display: flex;
   flex-wrap: wrap;
@@ -1888,6 +1944,10 @@ html[data-js] .site-nav .icon-button[hidden] {
   }
   .channel-title {
     font-size: 1.08rem;
+  }
+  /* Selected Work is a short scroll away, so its nav link is the first to go. */
+  .nav-link-optional {
+    display: none;
   }
 }
 

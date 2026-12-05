@@ -3,7 +3,7 @@ import '../styles/site.css';
 import CommandSearch from '../components/CommandSearch.astro';
 import Icon from '../components/Icon.astro';
 import PortfolioTerminal from '../components/PortfolioTerminal.astro';
-import { absoluteUrl, getSiteContent, publishedProjects } from '../lib/site';
+import { absoluteUrl, getProfilePages, getSiteContent, publishedProjects } from '../lib/site';
 
 interface Props {
   title: string;
@@ -38,7 +38,10 @@ const {
   compact,
   progress,
 } = Astro.props;
-const { profile, projects } = await getSiteContent();
+const [{ profile, projects }, profilePages] = await Promise.all([
+  getSiteContent(),
+  getProfilePages(),
+]);
 const publicProjects = publishedProjects(projects);
 const site = Astro.site!;
 const url = canonical && absoluteUrl(canonical, site);
@@ -209,6 +212,11 @@ const jsonLd = schema && JSON.stringify(schema).replace(/</g, '\\u003c');
     </footer>
     <CommandSearch
       projects={publicProjects}
+      pages={profilePages.map((page) => ({
+        href: `/${page.id}`,
+        label: page.data.title,
+        keywords: page.data.summary,
+      }))}
       contact={Boolean(profile.email || profile.github || profile.linkedin || profile.resume)}
     />
     <PortfolioTerminal profile={profile} projects={publicProjects} />
