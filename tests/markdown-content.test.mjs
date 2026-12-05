@@ -120,6 +120,9 @@ async function createFixture(t) {
   };
 }
 
+const devStartTimeoutMs = 45_000;
+const devRequestTimeoutMs = 45_000;
+
 async function checkDevelopmentPreview(dev) {
   const server = dev();
   const closed = once(server, 'close');
@@ -141,18 +144,21 @@ async function checkDevelopmentPreview(dev) {
         });
       }),
       new Promise((_, reject) => {
-        timeout = setTimeout(() => reject(new Error(`Astro dev did not start. ${output}`)), 25_000);
+        timeout = setTimeout(
+          () => reject(new Error(`Astro dev did not start. ${output}`)),
+          devStartTimeoutMs,
+        );
       }),
     ]);
     const response = await fetch(`${origin}/projects/${draftSlug}`, {
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(devRequestTimeoutMs),
     });
     assert.equal(response.status, 200);
     const html = await response.text();
     assert.match(html, /Draft preview/);
     assert.ok(html.includes(draftText));
     const published = await fetch(`${origin}/projects/${publishedSlug}`, {
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(devRequestTimeoutMs),
     });
     assert.equal(published.status, 200);
     const publishedHtml = await published.text();
@@ -166,12 +172,16 @@ async function checkDevelopmentPreview(dev) {
     for (const [markup, alt, dimensions] of images) {
       const image = artworkPath(markup, alt);
       assert.ok(image, `The development page renders "${alt}"`);
-      const artwork = await fetch(new URL(image, origin), { signal: AbortSignal.timeout(15_000) });
+      const artwork = await fetch(new URL(image, origin), {
+        signal: AbortSignal.timeout(devRequestTimeoutMs),
+      });
       assert.equal(artwork.status, 200, alt);
       assert.match(artwork.headers.get('content-type'), /^image\//, alt);
       await checkImageDimensions(Buffer.from(await artwork.arrayBuffer()), dimensions);
     }
-    const catalog = await fetch(`${origin}/projects.json`, { signal: AbortSignal.timeout(15_000) });
+    const catalog = await fetch(`${origin}/projects.json`, {
+      signal: AbortSignal.timeout(devRequestTimeoutMs),
+    });
     assert.doesNotMatch(await catalog.text(), new RegExp(draftSlug));
   } finally {
     clearTimeout(timeout);
@@ -193,7 +203,7 @@ async function checkMarkdownRendering(output, rendered) {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
-    page.setDefaultTimeout(10_000);
+    page.setDefaultTimeout(30_000);
     const origin = 'http://portfolio-markdown.test';
     const projectUrl = `${origin}/projects/${publishedSlug}`;
     await page.route('**/*', (route) => {

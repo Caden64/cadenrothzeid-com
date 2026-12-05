@@ -950,3 +950,45 @@ test('exposure rollback preserves a native preview that received a newer deploym
   );
   assert.ok(calls.every((c) => c.method !== 'DELETE'));
 });
+
+test('short deployment-id subdomains under the preview domain pass while external or multi-label URLs are rejected', async (t) => {
+  const existing = {
+    preview: { id: 'native-preview-id', name: 'pr-17', urls: [stablePreview] },
+    deployment: {
+      id: 'bc875db9-1234-4567-89ab-cdef01234567',
+      urls: ['https://bc875db9.previews.rothzeid.com'],
+    },
+  };
+  const published = {
+    preview: { id: 'native-preview-id', name: 'pr-17', urls: [stablePreview] },
+    deployment: {
+      id: '9a0b1c2d-1234-4567-89ab-cdef01234567',
+      urls: ['https://9a0b1c2d.previews.rothzeid.com'],
+    },
+  };
+  mockCloudflare(t, [
+    ...newNativeDomain(),
+    success(existing.preview),
+    success(existing.deployment),
+    ...accessRedirects(existing),
+    ...accessRedirects(published),
+    ...legacyAbsent(),
+  ]);
+  await deployPreview('17', await assetDirectory(t), () => published);
+
+  for (const badUrl of [
+    'https://bc875db9.example.workers.dev',
+    'https://nested.bc875db9.previews.rothzeid.com',
+    'https://pr-17.previews.rothzeid.com',
+  ]) {
+    mockCloudflare(t, [
+      ...newNativeDomain(),
+      success(existing.preview),
+      success({ ...existing.deployment, urls: [badUrl] }),
+    ]);
+    await assert.rejects(
+      deployPreview('17', await assetDirectory(t), () => assert.fail('published')),
+      new RegExp(`An unexpected preview URL is enabled.*${badUrl.replaceAll('.', '\\.')}`),
+    );
+  }
+});

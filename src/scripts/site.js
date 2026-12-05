@@ -67,24 +67,15 @@ for (const button of document.querySelectorAll('[data-copy-email]')) {
 for (const button of document.querySelectorAll('[data-share-url]')) {
   button.hidden = false;
   button.addEventListener('click', async () => {
-    const url = button.dataset.shareUrl;
-    const title = button.dataset.shareTitle;
-    const properties = { project_slug: button.dataset.shareSlug };
-    if (navigator.share) {
-      try {
-        await navigator.share({ url, title });
-        window.portfolioAnalytics?.capture('project_shared', { ...properties, method: 'native' });
-        return;
-      } catch (error) {
-        if (error.name === 'AbortError') return;
-      }
-    }
     try {
-      await copyText(url);
+      await copyText(button.dataset.shareUrl);
       announce('Project link copied to clipboard');
-      window.portfolioAnalytics?.capture('project_shared', { ...properties, method: 'copy' });
+      window.portfolioAnalytics?.capture('project_shared', {
+        project_slug: button.dataset.shareSlug,
+        method: 'copy',
+      });
     } catch {
-      announce('Could not share this project. You can copy its link from the address bar.');
+      announce('Could not copy the project link. You can copy it from the address bar.');
     }
   });
 }

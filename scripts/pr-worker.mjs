@@ -177,16 +177,22 @@ async function verifyPreviewUrls(number, publication, verify, { probeIncomplete 
   const stableUrls = publication?.preview?.urls ?? [];
   const deploymentUrls = publication?.deployment?.urls ?? [];
   const deploymentUrl = new RegExp(
-    `^https://[a-z0-9-]+-pr-${number}\\.${previewDomain.replaceAll('.', '\\.')}/?$`,
+    `^https://(?!pr-\\d+\\.)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.${previewDomain.replaceAll('.', '\\.')}/?$`,
   );
-  if (
-    !Array.isArray(stableUrls) ||
-    !Array.isArray(deploymentUrls) ||
-    stableUrls.some((url) => url !== expected && url !== `${expected}/`) ||
-    deploymentUrls.some((url) => typeof url !== 'string' || !deploymentUrl.test(url))
-  ) {
+  const invalidShape = !Array.isArray(stableUrls) || !Array.isArray(deploymentUrls);
+  const unexpectedStable = invalidShape
+    ? []
+    : stableUrls.filter((url) => url !== expected && url !== `${expected}/`);
+  const unexpectedDeployment = invalidShape
+    ? []
+    : deploymentUrls.filter((url) => typeof url !== 'string' || !deploymentUrl.test(url));
+  if (invalidShape || unexpectedStable.length || unexpectedDeployment.length) {
+    const details = [];
+    if (invalidShape) details.push('URL list is not an array');
+    if (unexpectedStable.length) details.push(`preview: ${unexpectedStable.join(', ')}`);
+    if (unexpectedDeployment.length) details.push(`deployment: ${unexpectedDeployment.join(', ')}`);
     throw new UnexpectedPreviewUrlError(
-      'An unexpected preview URL is enabled. Keeping the legacy preview.',
+      `An unexpected preview URL is enabled (${details.join('; ')}). Keeping the legacy preview.`,
     );
   }
   const complete = stableUrls.length > 0 && deploymentUrls.length > 0;
