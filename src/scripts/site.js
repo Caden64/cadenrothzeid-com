@@ -170,15 +170,39 @@ if (installDialog(command)) {
   const input = command.querySelector('[data-command-search]');
   const entries = [...command.querySelectorAll('[data-command-entry]')];
   const empty = command.querySelector('[data-command-empty]');
+  let resize;
   const filter = () => {
+    const animate = command.open && !reducedMotion.matches;
+    // Read the current (possibly mid-animation) height before the results change.
+    const from = animate ? command.getBoundingClientRect().height : 0;
     const words = input.value.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+    const revealed = [];
     let visible = 0;
     for (const entry of entries) {
       const text = `${entry.textContent} ${entry.dataset.commandEntry}`.toLocaleLowerCase();
+      const wasHidden = entry.hidden;
       entry.hidden = !words.every((word) => text.includes(word));
-      if (!entry.hidden) visible++;
+      if (!entry.hidden) {
+        visible++;
+        if (wasHidden) revealed.push(entry);
+      }
     }
+    if (empty.hidden && visible === 0) revealed.push(empty);
     empty.hidden = visible > 0;
+    if (animate) {
+      resize?.cancel();
+      const to = command.getBoundingClientRect().height;
+      const timing = { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' };
+      if (Math.abs(to - from) > 1) {
+        resize = command.animate(
+          { height: [`${from}px`, `${to}px`], overflow: ['clip', 'clip'] },
+          timing,
+        );
+      }
+      for (const element of revealed) {
+        element.animate({ opacity: [0, 1], translate: ['0 -0.25rem', '0 0'] }, timing);
+      }
+    }
     return visible;
   };
   const show = (trigger) => {

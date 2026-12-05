@@ -1519,6 +1519,13 @@ html[data-js] .site-nav .icon-button[hidden] {
   width: auto;
   object-fit: contain;
 }
+/* Pin the palette near the top so filtering grows and shrinks it downward
+   instead of re-centering it (which moved the input under the cursor). */
+.command-dialog {
+  --command-top: min(14dvh, 8rem);
+  margin-top: var(--command-top);
+  max-height: calc(100dvh - var(--command-top) - 1rem);
+}
 .command-dialog .search-field {
   width: 100%;
 }
