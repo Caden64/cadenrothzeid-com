@@ -51,6 +51,11 @@ const schema = {
         Work
       </a>
     )}
+    {profile.about && (
+      <a class="nav-link" href="#about">
+        About
+      </a>
+    )}
     {profile.resume && (
       <ExternalLink class="nav-pill" href={profile.resume} resumeSurface="header">
         Resume

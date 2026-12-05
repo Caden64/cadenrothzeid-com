@@ -4,6 +4,8 @@
 
 Focus: Cybersecurity & systems. Stack: Rust, Go, Python.
 
+About: I like building the infrastructure behind security work, not just using it. Most of my projects start with a practical problem, like running capture-the-flag labs at local Hackers and Hops meetups or putting together a reproducible NixOS machine for DEF CON, and end up teaching me more about Linux, networking, and automation than I planned. I care about setups that are reproducible and that I can test before I rely on them. When something breaks on event day, I write up what happened and change how I validate the next version.
+
 ## Projects
 
 - [HnH Microlab](https://caden.rothzeid.com/projects/hnh-microlab.md): A capture-the-flag lab that gives each team an isolated Firecracker microVM for each challenge. HTML: https://caden.rothzeid.com/projects/hnh-microlab
