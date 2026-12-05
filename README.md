@@ -111,11 +111,13 @@ To open production later, set `PROTECT_PRODUCTION=false` and rerun the latest su
 
 ### PostHog analytics
 
-The public portfolio uses PostHog Cloud US. To change projects, update the analytics script's `data-project-token` and `data-api-host` in `src/layouts/SiteLayout.astro`. Use a public project token. An empty token disables collection.
+The public portfolio uses PostHog Cloud US through a first-party proxy at `/e`, so content blockers that match PostHog's domains don't drop events or recordings. `worker/index.js` forwards `/e/static/*` and `/e/array/*` to PostHog's asset host and everything else under `/e` to its ingestion host. It strips cookies and non-PostHog credentials and forwards the visitor IP for geolocation. Wrangler runs that script only for `/e/*` (`assets.run_worker_first`); every other path is served as a static asset. PR previews stay assets-only.
+
+To change projects, update the analytics script's `data-project-token` in `src/layouts/SiteLayout.astro`. Use a public project token. An empty token disables collection. To move to PostHog EU, change the hosts in `worker/index.js` and set `data-ui-host` to `https://eu.posthog.com`.
 
 Analytics loads only on `caden.rothzeid.com`. Local and preview hosts skip collection. Session replay follows the project's **Record user sessions** setting. The portfolio captures pageviews, page leaves, interactions and web vitals, and masks form inputs during replay.
 
-Global Privacy Control and Do Not Track disable collection. Visitors can also opt out through the privacy page; this device preference is stored locally and synchronized across open tabs. Analytics uses the PostHog US/EU service directly, without a first-party proxy. The client queues early custom events, but events cannot be guaranteed when a visitor leaves before the SDK loads or blocks analytics.
+Global Privacy Control and Do Not Track disable collection. Visitors can also opt out through the privacy page; this device preference is stored locally and synchronized across open tabs. The proxy doesn't change these choices: opted-out and privacy-signal visitors still send nothing. The client queues early custom events, but events cannot be guaranteed when a visitor leaves before the SDK loads or blocks analytics.
 
 Project detail views and repository clicks emit `project_viewed` and `project_repo_clicked`, both with `project_slug`. Email link clicks and successful clipboard copies emit `contact_intent` with `method` set to `mailto` or `copy`. After deployment, verify the events and a recording from the production hostname.
 

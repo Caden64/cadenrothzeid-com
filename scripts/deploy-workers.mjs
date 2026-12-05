@@ -24,7 +24,12 @@ export async function stageWorker(directory, environment, publicProduction) {
   const path = join(directory, 'wrangler.json');
   await writeFile(
     path,
-    JSON.stringify({ ...config, assets: { ...config.assets, directory: './assets' } }),
+    JSON.stringify({
+      ...config,
+      // The staged config lives in a temporary directory, so point Wrangler at the repo's Worker.
+      main: join(root, config.main),
+      assets: { ...config.assets, directory: './assets' },
+    }),
   );
   return path;
 }

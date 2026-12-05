@@ -166,9 +166,10 @@ test('an agent can copy a project link', async ({ page }) => {
 
 test('an agent can opt out of analytics on the production host', async ({ page, baseURL }) => {
   // analytics.js only reveals the opt-out on the production hostname, so serve it from preview.
-  await page.route(/^https:\/\/[^/]*posthog\.com\//, (route) => route.abort());
   await page.route('https://caden.rothzeid.com/**', async (route) => {
     const { pathname } = new URL(route.request().url());
+    // Keep the PostHog proxy path offline.
+    if (pathname.startsWith('/e/')) return route.abort();
     const response = await route.fetch({ url: new URL(pathname, baseURL).href });
     await route.fulfill({ response });
   });

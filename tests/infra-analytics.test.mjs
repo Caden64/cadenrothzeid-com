@@ -9,7 +9,8 @@ const preferenceKey = 'portfolio-analytics-opt-out';
 function launch({
   hostname = 'caden.rothzeid.com',
   navigator = {},
-  apiHost = 'https://us.i.posthog.com',
+  apiHost = '/e',
+  uiHost = 'https://us.posthog.com',
   projectToken = 'phc_publicToken',
   storage = new Map(),
   hasScript = true,
@@ -47,7 +48,7 @@ function launch({
     },
   };
   const document = {
-    currentScript: hasScript ? { dataset: { projectToken, apiHost } } : null,
+    currentScript: hasScript ? { dataset: { projectToken, apiHost, uiHost } } : null,
     createElement() {
       return {
         remove() {
@@ -89,7 +90,7 @@ function launch({
     window,
     document,
     navigator,
-    location: { hostname },
+    location: { hostname, origin: `https://${hostname}` },
     setTimeout: (fn) => {
       window.fireTimeout = fn;
     },
@@ -102,7 +103,9 @@ test('analytics ignores preview hosts, missing configuration, and browser privac
   for (const options of [
     { hostname: 'preview-caden.rothzeid.com' },
     { projectToken: '' },
-    { apiHost: 'https://us.i.posthog.com.invalid' },
+    { apiHost: 'https://us.i.posthog.com' },
+    { apiHost: '//attacker.example/e' },
+    { uiHost: 'https://attacker.example' },
     { hasScript: false },
     { navigator: { globalPrivacyControl: true } },
     { navigator: { doNotTrack: '1' } },
@@ -118,9 +121,11 @@ test('analytics drains a bounded startup queue and uses immediate delivery after
   const { window, scripts, calls, events } = launch();
   for (let index = 0; index < 50; index++)
     window.portfolioAnalytics.capture(`event-${index}`, { index });
-  assert.equal(scripts[0].src, 'https://us-assets.i.posthog.com/static/array.js');
+  assert.equal(scripts[0].src, 'https://caden.rothzeid.com/e/static/array.js');
   assert.equal(scripts[0].async, true);
   scripts[0].onload();
+  assert.equal(calls[0].config.api_host, 'https://caden.rothzeid.com/e');
+  assert.equal(calls[0].config.ui_host, 'https://us.posthog.com');
   assert.equal(calls[0].config.respect_dnt, true);
   assert.equal(calls[0].config.session_recording.maskAllInputs, true);
   assert.equal(events.length, 25);

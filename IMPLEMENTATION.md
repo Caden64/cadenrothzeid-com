@@ -96,7 +96,7 @@ Projects are authored in `src/content/projects/*.md` with validated YAML frontma
 | 86  | Defensive analytics initialization               | Implemented                                                                      |
 | 87  | Analytics delivery review                        | Best-effort delivery; blocked or unloaded SDK can lose events                    |
 | 88  | Privacy controls and notice                      | Implemented                                                                      |
-| 89  | Evaluate first-party analytics proxy             | Deferred: retain direct PostHog and browser opt-out/blocking behavior            |
+| 89  | Evaluate first-party analytics proxy             | Implemented: same-origin `/e` Worker proxy; opt-out and GPC/DNT still honored    |
 | 90  | Trusted security headers                         | Implemented                                                                      |
 | 91  | Readable Cloudflare API errors                   | Implemented                                                                      |
 | 92  | Bounded retries                                  | Implemented                                                                      |

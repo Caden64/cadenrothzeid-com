@@ -1,19 +1,18 @@
 (() => {
   'use strict';
 
-  const { projectToken, apiHost } = document.currentScript?.dataset ?? {};
-  const assetHosts = {
-    'https://us.i.posthog.com': 'https://us-assets.i.posthog.com',
-    'https://eu.i.posthog.com': 'https://eu-assets.i.posthog.com',
-  };
-  const api = apiHost?.replace(/\/$/, '');
+  // apiHost is the same-origin proxy path served by worker/index.js; uiHost is the PostHog app
+  // for the region that proxy forwards to.
+  const { projectToken, apiHost, uiHost } = document.currentScript?.dataset ?? {};
   if (
     location.hostname !== 'caden.rothzeid.com' ||
     !/^phc_[a-z\d]+$/i.test(projectToken ?? '') ||
-    !Object.hasOwn(assetHosts, api) ||
+    !/^\/[a-z\d-]+$/i.test(apiHost ?? '') ||
+    !['https://us.posthog.com', 'https://eu.posthog.com'].includes(uiHost) ||
     window.portfolioAnalytics
   )
     return;
+  const api = location.origin + apiHost;
   if (
     navigator.globalPrivacyControl === true ||
     [navigator.doNotTrack, window.doNotTrack, navigator.msDoNotTrack].some((value) =>
@@ -62,7 +61,7 @@
     if (optedOut || sdk || client) return;
     const script = document.createElement('script');
     sdk = script;
-    script.src = `${assetHosts[api]}/static/array.js`;
+    script.src = `${api}/static/array.js`;
     script.async = true;
     script.crossOrigin = 'anonymous';
     script.onerror = () => {
@@ -73,6 +72,7 @@
       try {
         window.posthog.init(projectToken, {
           api_host: api,
+          ui_host: uiHost,
           defaults: '2026-05-30',
           persistence: 'localStorage',
           person_profiles: 'never',

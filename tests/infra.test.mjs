@@ -304,7 +304,8 @@ test('trusted headers support existing inline code, require revalidation by defa
     assert.ok(headers.includes(hash(style)));
     assert.ok(headers.includes("frame-ancestors 'none'"));
     assert.equal(headers.includes('noindex, nofollow'), !production);
-    assert.equal(headers.includes('https://us-assets.i.posthog.com'), production);
+    // PostHog traffic goes through the same-origin proxy, so no environment allows its hosts.
+    assert.doesNotMatch(headers, /posthog/);
     assert.equal(headers.includes('Cache-Control: private, no-store'), !publicProduction);
     assert.equal(
       headers.includes(

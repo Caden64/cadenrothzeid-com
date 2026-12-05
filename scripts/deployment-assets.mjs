@@ -202,22 +202,19 @@ export async function writeAssetHeaders(
     if (/\.html?$/i.test(path))
       addInlineHashes(await readFile(join(directory, path), 'utf8'), hashes);
   }
-  const sdkHosts = production
-    ? ' https://us-assets.i.posthog.com https://eu-assets.i.posthog.com'
-    : '';
-  const apiHosts = production ? ' https://us.i.posthog.com https://eu.i.posthog.com' : '';
+  // PostHog loads and sends through the same-origin /e proxy (worker/index.js), so 'self' covers it.
   const csp = [
     "default-src 'none'",
     "base-uri 'none'",
     "object-src 'none'",
     "frame-ancestors 'none'",
     "form-action 'self'",
-    `script-src 'self'${sdkHosts}${hashes.script.size ? ' ' + [...hashes.script].join(' ') : ''}`,
+    `script-src 'self'${hashes.script.size ? ' ' + [...hashes.script].join(' ') : ''}`,
     `style-src 'self'${hashes.style.size ? ' ' + [...hashes.style].join(' ') : ''}`,
     "img-src 'self' https: data:",
     "font-src 'self'",
     "manifest-src 'self'",
-    `connect-src 'self'${apiHosts}${sdkHosts}`,
+    "connect-src 'self'",
     ...(production ? ["worker-src 'self' blob: data:"] : []),
   ].join('; ');
   if (csp.length + '  Content-Security-Policy: '.length > 2000) {

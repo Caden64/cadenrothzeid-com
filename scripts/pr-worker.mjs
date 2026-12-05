@@ -416,7 +416,8 @@ async function stagePreview(directory, source) {
       compatibility_date: base.compatibility_date,
       workers_dev: false,
       preview_urls: false,
-      assets: { ...base.assets, directory: './assets' },
+      // PR previews never load analytics, so they stay assets-only without the proxy Worker.
+      assets: { directory: './assets', not_found_handling: base.assets.not_found_handling },
       previews: {},
     }),
   );
