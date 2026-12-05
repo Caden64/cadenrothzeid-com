@@ -279,7 +279,9 @@ body.is-bento-only .site-main {
 .tile-identity::after {
   content: '';
   position: absolute;
-  inset: 0;
+  /* Bleed past the clipped tile edges by the max pointer shift (8px) so the
+     parallax translate never exposes a gap on the right or bottom. */
+  inset: -8px;
   z-index: -1;
   pointer-events: none;
   background: url('/images/dither-steps.svg') right bottom / 480px 336px no-repeat;
