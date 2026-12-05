@@ -86,7 +86,7 @@ const jsonLd = schema && JSON.stringify(schema).replace(/</g, '\\u003c');
     {jsonLd && <script type="application/ld+json" is:inline set:html={jsonLd} />}
     <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
-    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="manifest" href="/site.webmanifest" crossorigin="use-credentials" />
     <link
       rel="alternate"
       type="application/rss+xml"

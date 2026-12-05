@@ -8,12 +8,16 @@ test('copy feedback resets after repeated clicks', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {} } });
   });
-  // Drive the reset timer with a fake clock instead of waiting for it in real time.
   await page.clock.install();
   await page.goto('/');
   const copy = page.getByRole('button', { name: 'Copy email address' });
   const label = copy.locator('[data-copy-label]');
+  await expect(copy).toBeVisible();
+  // Freeze time after loading so click and assertion latency cannot consume the reset window.
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + 60_000);
   await copy.click();
+  await expect(label).toHaveText('Copied');
   await page.clock.runFor(1500);
   await copy.click();
   await expect(label).toHaveText('Copied');
