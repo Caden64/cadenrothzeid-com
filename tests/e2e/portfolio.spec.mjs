@@ -8,12 +8,20 @@ test('copy feedback resets after repeated clicks', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {} } });
   });
+  // Drive the reset timer with a fake clock instead of waiting for it in real time.
+  await page.clock.install();
   await page.goto('/');
   const copy = page.getByRole('button', { name: 'Copy email address' });
+  const label = copy.locator('[data-copy-label]');
   await copy.click();
+  await page.clock.runFor(1500);
   await copy.click();
-  await expect(copy.locator('[data-copy-label]')).toHaveText('Copied');
-  await expect(copy.locator('[data-copy-label]')).toHaveText('Copy', { timeout: 4000 });
+  await expect(label).toHaveText('Copied');
+  // The second click restarts the 2-second timer, so the first timer must not reset the label.
+  await page.clock.runFor(1500);
+  await expect(label).toHaveText('Copied');
+  await page.clock.runFor(600);
+  await expect(label).toHaveText('Copy');
 });
 
 test('project filters survive reload and keyboard search opens', async ({ page }) => {

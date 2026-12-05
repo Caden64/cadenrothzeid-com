@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stageWorker } from '../../scripts/deploy-workers.mjs';
 
-test('generated deployment CSP permits core site interactions', async ({ page }) => {
+test('generated deployment CSP permits core site interactions', async ({ page }, testInfo) => {
+  // The policy is one response header for every viewport; staging it per project repeats work.
+  test.skip(testInfo.project.name !== 'desktop', 'The CSP is viewport-independent.');
   const staging = await mkdtemp(join(tmpdir(), 'portfolio-csp-test-'));
   let policy;
   try {

@@ -129,12 +129,39 @@ export async function extractGitAssets(tree, destination, cwd = process.cwd()) {
     inventory.add(path, Number(size), oid);
   }
   const assets = inventory.finish();
-  await writeAssets(destination, assets, async ({ oid, size }, path) => {
-    const contents = git(['cat-file', 'blob', oid], Math.max(size, 1024));
-    if (contents.length !== size)
-      throw new Error('Unexpected Git blob size while extracting static assets.');
-    await writeFile(path, contents, { flag: 'wx' });
+  const blobs = readGitBlobs(assets, cwd);
+  await writeAssets(destination, assets, async ({ oid }, path) => {
+    await writeFile(path, blobs.get(oid), { flag: 'wx' });
   });
+}
+
+// Read every blob through one `git cat-file --batch` process instead of one process per file.
+// Like `cat-file blob`, batch mode returns raw object bytes without filters or attributes.
+function readGitBlobs(assets, cwd) {
+  const expected = new Map(assets.map(({ oid, size }) => [oid, size]));
+  if (!expected.size) return expected;
+  const oids = [...expected.keys()];
+  const total = oids.reduce((sum, oid) => sum + expected.get(oid) + oid.length + 64, 0);
+  const output = execFileSync('git', ['cat-file', '--batch'], {
+    cwd,
+    input: `${oids.join('\n')}\n`,
+    maxBuffer: Math.max(total, 1024),
+    stdio: ['pipe', 'pipe', 'inherit'],
+  });
+  const blobs = new Map();
+  let offset = 0;
+  for (const oid of oids) {
+    const end = output.indexOf(10, offset);
+    const header = end === -1 ? '' : output.toString('utf8', offset, end);
+    const size = expected.get(oid);
+    if (header !== `${oid} blob ${size}` || output[end + 1 + size] !== 10)
+      throw new Error('Unexpected Git blob while extracting static assets.');
+    blobs.set(oid, output.subarray(end + 1, end + 1 + size));
+    offset = end + 2 + size;
+  }
+  if (offset !== output.length)
+    throw new Error('Unexpected Git output while extracting static assets.');
+  return blobs;
 }
 
 export function* htmlElements(source) {

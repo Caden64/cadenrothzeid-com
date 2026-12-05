@@ -1,11 +1,10 @@
-import { execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import base from '../wrangler.json' with { type: 'json' };
 import { configure, isProductionProtected } from './configure-cloudflare.mjs';
-import { copyAssets, writeAssetHeaders } from './deployment-assets.mjs';
 
 export const wrangler = fileURLToPath(
   new URL('../node_modules/wrangler/bin/wrangler.js', import.meta.url),
@@ -13,6 +12,8 @@ export const wrangler = fileURLToPath(
 const root = fileURLToPath(new URL('../', import.meta.url));
 
 export async function stageWorker(directory, environment, publicProduction) {
+  // Lazy so PR cleanup, which only needs `wrangler`, can run without installed packages.
+  const { copyAssets, writeAssetHeaders } = await import('./deployment-assets.mjs');
   const assetsDirectory = join(directory, 'assets');
   const inventory = await copyAssets(join(root, base.assets.directory), assetsDirectory);
   await writeAssetHeaders(assetsDirectory, inventory, {
@@ -28,6 +29,16 @@ export async function stageWorker(directory, environment, publicProduction) {
   return path;
 }
 
+function run(command, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { cwd: root, stdio: 'inherit' });
+    child.on('error', reject);
+    child.on('exit', (code, signal) =>
+      code === 0 ? resolve() : reject(new Error(`Wrangler failed (${signal ?? code}).`)),
+    );
+  });
+}
+
 async function deploy(environment, { dryRun = false, publicProduction = false } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'portfolio-worker-'));
   try {
@@ -35,7 +46,7 @@ async function deploy(environment, { dryRun = false, publicProduction = false } 
     if (!dryRun) await configure(environment);
     const args = [wrangler, 'deploy', '--env', environment, '--config', config];
     if (dryRun) args.push('--dry-run');
-    execFileSync(process.execPath, args, { cwd: root, stdio: 'inherit' });
+    await run(process.execPath, args);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -45,8 +56,13 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   try {
     const [environment] = process.argv.slice(2);
     if (environment === 'check') {
-      await deploy('preview', { dryRun: true });
-      await deploy('production', { dryRun: true, publicProduction: true });
+      // Each dry run stages its own temporary directory, so both can run at once.
+      const results = await Promise.allSettled([
+        deploy('preview', { dryRun: true }),
+        deploy('production', { dryRun: true, publicProduction: true }),
+      ]);
+      const failure = results.find((result) => result.status === 'rejected');
+      if (failure) throw failure.reason;
     } else if (['preview', 'production'].includes(environment)) {
       await deploy(environment, {
         publicProduction: environment === 'production' && !isProductionProtected(),

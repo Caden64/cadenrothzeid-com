@@ -107,8 +107,12 @@ if [[ $state == closed ]]; then
 else
   # The base repository provides this ref for same-repository and fork pull requests.
   # The fetch downloads the PR objects. The limits below apply to extraction and upload.
-  remote_git fetch --quiet --no-tags --depth=1 "$remote" "refs/pull/$PR_NUMBER/head"
-  [[ $(git rev-parse FETCH_HEAD) == "$head" ]] || { echo "Pull request head changed during fetch" >&2; exit 1; }
+  # Same-repository runs already checked out this exact commit. Objects are addressed by
+  # hash, so a present commit is the verified head. Fork runs still fetch it.
+  if ! git cat-file -e "$head^{commit}" 2>/dev/null; then
+    remote_git fetch --quiet --no-tags --depth=1 "$remote" "refs/pull/$PR_NUMBER/head"
+    [[ $(git rev-parse FETCH_HEAD) == "$head" ]] || { echo "Pull request head changed during fetch" >&2; exit 1; }
+  fi
   tree=$(git rev-parse --verify "$head:portfolio/dist")
   [[ $(git cat-file -t "$tree") == tree ]]
   node scripts/deployment-assets.mjs extract "$tree" "$scratch/assets"

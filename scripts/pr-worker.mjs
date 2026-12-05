@@ -16,7 +16,6 @@ import {
 } from './configure-cloudflare.mjs';
 import { wrangler } from './deploy-workers.mjs';
 import { retryAfterMs } from './deployment-api.mjs';
-import { copyAssets, writeAssetHeaders } from './deployment-assets.mjs';
 
 const nativePreviews = `/workers/workers/${base.env.production.name}/previews`;
 
@@ -388,6 +387,8 @@ async function publishAndVerify(directory, number, publish, verify, withdrawOnEx
 }
 
 async function stagePreview(directory, source) {
+  // Lazy so PR cleanup can run without installed packages (deployment-assets needs parse5).
+  const { copyAssets, writeAssetHeaders } = await import('./deployment-assets.mjs');
   const assetsDirectory = join(directory, 'assets');
   let inventory;
   if (source) {
@@ -424,6 +425,7 @@ export async function deployPreview(
   preview(number);
   const directory = await mkdtemp(join(tmpdir(), 'portfolio-pr-'));
   try {
+    // Validate and stage untrusted assets before any Cloudflare call.
     await stagePreview(directory, source);
     await configurePreviewDomain();
     const name = `pr-${number}`;
