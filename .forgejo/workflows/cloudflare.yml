@@ -59,31 +59,90 @@ jobs:
           ref: ${{ forgejo.event_name == 'pull_request_target' && (forgejo.event.action != 'closed' && forgejo.event.pull_request.head.repo.id == forgejo.event.pull_request.base.repo.id && forgejo.event.pull_request.head.sha || forgejo.event.repository.default_branch) || forgejo.sha }}
           persist-credentials: false
       # Closing a PR only calls the Cloudflare and Forgejo APIs, which need no npm packages.
-      # Only the npm download cache is shared: npm ci verifies every tarball against the lockfile.
-      - uses: https://github.com/actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+      # Keys come from the checked-out tree, which is always trusted code: the pushed commit, a
+      # same-repository PR head, or the default branch for fork PRs. They sit in a namespace
+      # derived from a secret, and the unified state file is HMAC-signed with it. See README.md.
+      - name: Plan cache keys
+        id: keys
         if: forgejo.event_name == 'push' || (steps.pr_state.outputs.current == 'true' && forgejo.event.action != 'closed')
-        with:
-          path: ~/.npm
-          key: npm-${{ hashFiles('package-lock.json') }}
-          restore-keys: npm-
-      - run: npm ci --no-audit --no-fund --prefer-offline
-        if: forgejo.event_name == 'push' || (steps.pr_state.outputs.current == 'true' && forgejo.event.action != 'closed')
-      - name: Validate the revision before deployment
-        if: forgejo.event_name == 'push' || (steps.pr_state.outputs.current == 'true' && forgejo.event.action != 'closed' && forgejo.event.pull_request.head.repo.id == forgejo.event.pull_request.base.repo.id)
+        env:
+          CI_CACHE_SECRET: ${{ secrets.CI_CACHE_SECRET || secrets.CLOUDFLARE_API_TOKEN }}
+          EVENT_NAME: ${{ forgejo.event_name }}
+          DEPLOY_BRANCH: ${{ forgejo.event_name == 'push' && forgejo.ref_name || '' }}
+          PROTECT_PRODUCTION: ${{ forgejo.event_name == 'push' && vars.PROTECT_PRODUCTION || '' }}
+          ACCESS_ALLOWED_EMAILS: ${{ forgejo.event_name == 'push' && secrets.ACCESS_ALLOWED_EMAILS || '' }}
         run: |
-          # Cheap checks run first. These three only read the repository and run together.
-          # `astro check` must not overlap `astro build`; both regenerate .astro/.
-          bash scripts/run-parallel.sh "npm run format:check" "npm run check:content" "npm run check"
-          npm run build
-          if [[ -n $(git status --porcelain --untracked-files=all -- portfolio/dist) ]]; then
-            git status --short --untracked-files=all -- portfolio/dist
-            echo "Run npm run build and commit the updated portfolio/dist files." >&2
+          if [[ ! -f scripts/ci-cache.mjs ]]; then
+            echo "This revision predates scripts/ci-cache.mjs. Merge the target branch into it." >&2
             exit 1
           fi
-          # Test files mostly wait on Astro subprocesses and Chromium, so overlap them
-          # even when the runner's CPU count would otherwise force one file at a time.
-          node --test --test-concurrency=3 tests/*.test.mjs
-          bash scripts/run-parallel.sh "npm run check:workers" "npm run test:e2e"
+          node scripts/ci-cache.mjs keys
+        shell: bash
+      # Restore the tiny signed CI state and Prettier cache BEFORE node_modules so no-op pushes
+      # skip restoring node_modules altogether. Fork runs never restore or trust this cache.
+      - name: Restore CI state cache
+        id: state
+        if: steps.keys.outputs.enabled == 'true' && (forgejo.event_name == 'push' || forgejo.event.pull_request.head.repo.id == forgejo.event.pull_request.base.repo.id)
+        uses: https://github.com/actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.cache/portfolio-ci/state.json
+            .cache/prettier/.prettier-cache
+          key: ${{ steps.keys.outputs.state_key }}
+          restore-keys: ${{ steps.keys.outputs.state_restore_key }}
+      - name: Inspect restored CI state
+        id: plan
+        if: steps.keys.outcome == 'success'
+        env:
+          CI_CACHE_SECRET: ${{ secrets.CI_CACHE_SECRET || secrets.CLOUDFLARE_API_TOKEN }}
+          ENVIRONMENT_KEY: ${{ steps.keys.outputs.environment }}
+          EVENT_NAME: ${{ forgejo.event_name }}
+          PR_ACTION: ${{ forgejo.event.action }}
+          IS_SAME_REPO: ${{ forgejo.event_name == 'push' || forgejo.event.pull_request.head.repo.id == forgejo.event.pull_request.base.repo.id }}
+          DEPLOY_BRANCH: ${{ forgejo.event_name == 'push' && forgejo.ref_name || '' }}
+          DEPLOY_KEY: ${{ steps.keys.outputs.deploy_key }}
+          RUN_ATTEMPT: ${{ forgejo.run_attempt }}
+          STATE_HIT: ${{ steps.state.outputs.cache-hit }}
+        run: node scripts/ci-cache.mjs inspect
+      - name: Restore installed packages
+        id: modules
+        if: steps.keys.outputs.enabled == 'true' && steps.plan.outputs.needs_modules == 'true'
+        uses: https://github.com/actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: node_modules
+          key: ${{ steps.keys.outputs.modules_key }}
+      - name: Verify installed packages
+        id: modules_check
+        if: steps.plan.outputs.needs_modules == 'true'
+        env:
+          MODULES_HIT: ${{ steps.modules.outputs.cache-hit }}
+        run: node scripts/ci-cache.mjs verify-modules
+      # On a package miss, npm ci reinstalls and verifies every tarball against the lockfile.
+      - uses: https://github.com/actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        if: steps.modules_check.outputs.install == 'true'
+        with:
+          path: ~/.npm
+          key: ${{ steps.keys.outputs.npm_key }}
+          restore-keys: ${{ steps.keys.outputs.npm_restore_key }}
+      - run: |
+          rm -rf node_modules
+          npm ci --no-audit --no-fund --prefer-offline
+        if: steps.modules_check.outputs.install == 'true'
+        shell: bash
+      # Saved straight after install so build and test caches never enter it.
+      - name: Save installed packages
+        if: steps.modules_check.outputs.install == 'true' && steps.keys.outputs.enabled == 'true'
+        uses: https://github.com/actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: node_modules
+          key: ${{ steps.keys.outputs.modules_key }}
+      # Only tasks whose inputs changed since a signed validation pass run, executed as a DAG.
+      - name: Validate the revision before deployment
+        id: validate
+        if: (forgejo.event_name == 'push' || (steps.pr_state.outputs.current == 'true' && forgejo.event.action != 'closed' && forgejo.event.pull_request.head.repo.id == forgejo.event.pull_request.base.repo.id)) && steps.plan.outputs.scope != 'full'
+        env:
+          CI_TASKS: ${{ steps.plan.outputs.tasks }}
+        run: bash scripts/ci-validate.sh plan
         shell: bash
       - name: Reconcile the PR preview and its comment
         if: forgejo.event_name == 'pull_request_target' && steps.pr_state.outputs.current == 'true'
@@ -100,7 +159,8 @@ jobs:
           ACCESS_ALLOWED_EMAILS: ${{ secrets.ACCESS_ALLOWED_EMAILS }}
         run: bash scripts/pr-preview.sh
       - name: Deploy to Cloudflare
-        if: forgejo.event_name == 'push'
+        id: deploy
+        if: forgejo.event_name == 'push' && steps.plan.outputs.deploy_needed == 'true'
         env:
           DEPLOY_BRANCH: ${{ forgejo.ref_name }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -113,3 +173,25 @@ jobs:
             main) npm run deploy:production ;;
             *) exit 1 ;;
           esac
+      # Only trusted runs that succeeded sign and save the unified state cache (and only when
+      # state actually changed, avoiding redundant uploads on exact hits).
+      - name: Sign CI state cache
+        id: mark
+        if: steps.keys.outputs.enabled == 'true' && (forgejo.event_name == 'push' || (steps.pr_state.outputs.current == 'true' && forgejo.event.action != 'closed' && forgejo.event.pull_request.head.repo.id == forgejo.event.pull_request.base.repo.id)) && (steps.validate.outcome == 'success' || steps.deploy.outcome == 'success' || (steps.plan.outputs.scope == 'full' && steps.plan.outputs.state_stale == 'true'))
+        env:
+          CI_CACHE_SECRET: ${{ secrets.CI_CACHE_SECRET || secrets.CLOUDFLARE_API_TOKEN }}
+          ENVIRONMENT_KEY: ${{ steps.keys.outputs.environment }}
+          VALIDATED: ${{ steps.validate.outcome == 'success' || steps.plan.outputs.scope == 'full' }}
+          DEPLOYED: ${{ steps.deploy.outcome == 'success' }}
+          DEPLOY_BRANCH: ${{ forgejo.event_name == 'push' && forgejo.ref_name || '' }}
+          DEPLOY_KEY: ${{ steps.keys.outputs.deploy_key }}
+          STATE_HIT: ${{ steps.state.outputs.cache-hit }}
+        run: node scripts/ci-cache.mjs mark
+      - name: Save CI state cache
+        if: steps.mark.outcome == 'success' && steps.mark.outputs.save == 'true' && steps.keys.outputs.enabled == 'true' && (forgejo.event_name == 'push' || (steps.pr_state.outputs.current == 'true' && forgejo.event.action != 'closed' && forgejo.event.pull_request.head.repo.id == forgejo.event.pull_request.base.repo.id))
+        uses: https://github.com/actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.cache/portfolio-ci/state.json
+            .cache/prettier/.prettier-cache
+          key: ${{ steps.keys.outputs.state_key }}

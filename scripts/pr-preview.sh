@@ -86,23 +86,43 @@ unset fork_token
 owner="Cloudflare preview for $FORGEJO_REPOSITORY#$PR_NUMBER"
 bot_email=forgejo-actions@localhost
 remote="$repository.git"
-advertised=$(remote_git ls-remote --refs "$remote" "$ref")
-old=${advertised%%$'\t'*}
-if [[ $availability == available && -n $old ]]; then
-  remote_git fetch --quiet --no-tags --depth=1 "$remote" "$ref"
-  [[ $(git rev-parse FETCH_HEAD) == "$old" ]] || { echo "Preview branch changed during fetch" >&2; exit 1; }
-  if [[ $(git show -s --format=%s "$old") != "$owner" || $(git show -s --format=%ae "$old") != "$bot_email" ]]; then
-    availability=reserved
+
+inspect_preview_branch() {
+  local advertised old="" branch_availability=$availability
+  if [[ $branch_availability == available ]]; then
+    advertised=$(remote_git ls-remote --refs "$remote" "$ref")
+    old=${advertised%%$'\t'*}
+    if [[ -n $old ]]; then
+      remote_git fetch --quiet --no-tags --depth=1 "$remote" "$ref"
+      [[ $(git rev-parse FETCH_HEAD) == "$old" ]] || { echo "Preview branch changed during fetch" >&2; exit 1; }
+      if [[ $(git show -s --format=%s "$old") != "$owner" || $(git show -s --format=%ae "$old") != "$bot_email" ]]; then
+        branch_availability=reserved
+      fi
+    fi
   fi
-fi
-if [[ $availability == reserved ]]; then
-  echo "Leaving existing PR base, source, or independently owned branch $branch in place."
-fi
+  printf '%s\t%s\n' "$branch_availability" "$old" > "$scratch/branch-info"
+}
 
 if [[ $state == closed ]]; then
-  node scripts/pr-worker.mjs delete "$PR_NUMBER"
-  if [[ $availability == available && -n $old ]]; then
+  delete_status=0
+  branch_status=0
+  inspect_preview_branch &
+  branch_pid=$!
+  node scripts/pr-worker.mjs delete "$PR_NUMBER" || delete_status=$?
+  wait "$branch_pid" || branch_status=$?
+  (( delete_status == 0 )) || exit "$delete_status"
+  (( branch_status == 0 )) || exit "$branch_status"
+  IFS=$'\t' read -r availability old < "$scratch/branch-info"
+  if [[ $availability == reserved ]]; then
+    echo "Leaving existing PR base, source, or independently owned branch $branch in place."
+  elif [[ $availability == available && -n $old ]]; then
     remote_git push --force-with-lease="$ref:$old" "$remote" ":$ref"
+  fi
+  current=$(preview_api state)
+  if [[ $current == "$initial" ]]; then
+    preview_api "$state" "$head"
+  else
+    echo "The PR changed during deployment. The newer event will update its preview."
   fi
 else
   # The base repository provides this ref for same-repository and fork pull requests.
@@ -115,25 +135,43 @@ else
   fi
   tree=$(git rev-parse --verify "$head:portfolio/dist")
   [[ $(git cat-file -t "$tree") == tree ]]
-  node scripts/deployment-assets.mjs extract "$tree" "$scratch/assets"
-  node scripts/pr-worker.mjs deploy "$PR_NUMBER" "$scratch/assets"
-  current=$(preview_api state)
-  if [[ $availability == available && $current == "$initial" ]]; then
-    dist=$(printf '040000 tree %s\tdist\n' "$tree" | git mktree)
-    snapshot=$(printf '040000 tree %s\tportfolio\n' "$dist" | git mktree)
-    message=$(printf '%s\n\nSource: %s' "$owner" "$head")
-    if [[ -z $old || $(git show -s --format=%B "$old") != "$message" || $(git rev-parse "$old^{tree}") != "$snapshot" ]]; then
-      parents=()
-      if [[ -n $old ]]; then parents=(-p "$old"); fi
-      commit=$(git -c user.name=forgejo-actions -c user.email="$bot_email" commit-tree "$snapshot" "${parents[@]}" -m "$message")
-      remote_git push --force-with-lease="$ref:$old" "$remote" "$commit:$ref"
-    fi
+  # Overlap preview-branch inspection with single-copy tree extraction and Cloudflare deploy.
+  deploy_status=0
+  branch_status=0
+  inspect_preview_branch &
+  branch_pid=$!
+  node scripts/pr-worker.mjs deploy-tree "$PR_NUMBER" "$tree" || deploy_status=$?
+  wait "$branch_pid" || branch_status=$?
+  (( deploy_status == 0 )) || exit "$deploy_status"
+  (( branch_status == 0 )) || exit "$branch_status"
+  IFS=$'\t' read -r availability old < "$scratch/branch-info"
+  if [[ $availability == reserved ]]; then
+    echo "Leaving existing PR base, source, or independently owned branch $branch in place."
   fi
-fi
-
-current=$(preview_api state)
-if [[ $current == "$initial" ]]; then
-  preview_api "$state" "$head"
-else
-  echo "The PR changed during deployment. The newer event will update its preview."
+  current=$(preview_api state)
+  if [[ $current == "$initial" ]]; then
+    push_pid=""
+    if [[ $availability == available ]]; then
+      dist=$(printf '040000 tree %s\tdist\n' "$tree" | git mktree)
+      snapshot=$(printf '040000 tree %s\tportfolio\n' "$dist" | git mktree)
+      message=$(printf '%s\n\nSource: %s' "$owner" "$head")
+      if [[ -z $old || $(git show -s --format=%B "$old") != "$message" || $(git rev-parse "$old^{tree}") != "$snapshot" ]]; then
+        parents=()
+        if [[ -n $old ]]; then parents=(-p "$old"); fi
+        commit=$(git -c user.name=forgejo-actions -c user.email="$bot_email" commit-tree "$snapshot" "${parents[@]}" -m "$message")
+        remote_git push --force-with-lease="$ref:$old" "$remote" "$commit:$ref" &
+        push_pid=$!
+      fi
+    fi
+    comment_status=0
+    push_status=0
+    preview_api "$state" "$head" || comment_status=$?
+    if [[ -n $push_pid ]]; then
+      wait "$push_pid" || push_status=$?
+    fi
+    (( push_status == 0 )) || exit "$push_status"
+    (( comment_status == 0 )) || exit "$comment_status"
+  else
+    echo "The PR changed during deployment. The newer event will update its preview."
+  fi
 fi

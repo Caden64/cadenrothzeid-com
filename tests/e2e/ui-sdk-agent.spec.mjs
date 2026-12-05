@@ -40,6 +40,10 @@ async function expectNamed(page, labels) {
   return entries;
 }
 
+// The agent API reads and drives component state rather than layout, so flows that never
+// touch geometry run once, on desktop. Homepage controls and dialog/toast layout run on both.
+const desktopOnly = { tag: '@desktop-only' };
+
 async function act(page, ...steps) {
   const result = await page.evaluate(
     (steps) =>
@@ -102,7 +106,7 @@ test('an agent can name and drive every homepage control', async ({ page }) => {
   expect(await page.evaluate(() => window.copiedText)).toHaveLength(1);
 });
 
-test('an agent can open, use and close the command search', async ({ page }) => {
+test('an agent can open, use and close the command search', desktopOnly, async ({ page }) => {
   await open(page, '/');
   await act(page, { ref: 'Search portfolio', action: 'setOpen', args: [true] });
   const dialog = page.getByRole('dialog', { name: 'Search the portfolio' });
@@ -124,7 +128,7 @@ test('an agent can open, use and close the command search', async ({ page }) => 
   await expect(dialog).toBeHidden();
 });
 
-test('an agent can run a terminal command', async ({ page }) => {
+test('an agent can run a terminal command', desktopOnly, async ({ page }) => {
   await open(page, '/');
   const totalProjects = await page.locator('[data-project-card]').count();
   await act(page, { ref: 'Terminal', action: 'setOpen', args: [true] });
@@ -152,9 +156,9 @@ test('an agent can run a terminal command', async ({ page }) => {
   await expect(dialog).toBeHidden();
 });
 
-test('an agent can copy a project link', async ({ page }) => {
-  await open(page, '/');
-  const href = await page.locator('a[href^="/projects/"]').first().getAttribute('href');
+test('an agent can copy a project link', desktopOnly, async ({ page, request }) => {
+  const [{ slug }] = await (await request.get('/projects.json')).json();
+  const href = `/projects/${slug}`;
   await open(page, href);
   await expectNamed(page, ['Search portfolio', 'Light theme', 'Terminal', 'Copy link']);
   await act(page, { ref: 'Copy link', action: 'press' });
@@ -164,229 +168,299 @@ test('an agent can copy a project link', async ({ page }) => {
   expect(await page.evaluate(() => window.copiedText)).toEqual([expect.stringContaining(href)]);
 });
 
-test('an agent can opt out of analytics on the production host', async ({ page, baseURL }) => {
-  // analytics.js only reveals the opt-out on the production hostname, so serve it from preview.
-  await page.route('https://caden.rothzeid.com/**', async (route) => {
-    const { pathname } = new URL(route.request().url());
-    // Keep the PostHog proxy path offline.
-    if (pathname.startsWith('/e/')) return route.abort();
-    const response = await route.fetch({ url: new URL(pathname, baseURL).href });
-    await route.fulfill({ response });
-  });
-  await open(page, 'https://caden.rothzeid.com/privacy');
-  await expectNamed(page, ['Search portfolio', 'Light theme', 'Terminal', 'Opt out of analytics']);
-  await act(page, { ref: 'Opt out of analytics', action: 'setPressed', args: [true] });
-  const optOut = page.getByRole('button', { name: 'Opt out of analytics' });
-  await expect(optOut).toHaveAttribute('aria-pressed', 'true');
-  expect(await page.evaluate(() => localStorage.getItem('portfolio-analytics-opt-out'))).toBe('1');
-  await page.reload();
-  await page.waitForFunction(() => window.portfolioAgent);
-  await expect(optOut).toHaveAttribute('aria-pressed', 'true');
-  await optOut.click();
-  await expect(optOut).toHaveAttribute('aria-pressed', 'false');
-  expect(
-    await page.evaluate(() =>
-      document.querySelector('[data-analytics-opt-out]').parentElement.hasAttribute('pressed'),
-    ),
-  ).toBe(false);
-  expect(await page.evaluate(() => localStorage.getItem('portfolio-analytics-opt-out'))).toBe(null);
-  await page.evaluate(() => {
-    window.dispatchEvent(
-      new StorageEvent('storage', { key: 'portfolio-analytics-opt-out', newValue: '1' }),
+test(
+  'an agent can opt out of analytics on the production host',
+  desktopOnly,
+  async ({ page, baseURL }) => {
+    // analytics.js only reveals the opt-out on the production hostname, so serve it from preview.
+    await page.route('https://caden.rothzeid.com/**', async (route) => {
+      const { pathname } = new URL(route.request().url());
+      // Keep the PostHog proxy path offline.
+      if (pathname.startsWith('/e/')) return route.abort();
+      const response = await route.fetch({ url: new URL(pathname, baseURL).href });
+      await route.fulfill({ response });
+    });
+    await open(page, 'https://caden.rothzeid.com/privacy');
+    await expectNamed(page, [
+      'Search portfolio',
+      'Light theme',
+      'Terminal',
+      'Opt out of analytics',
+    ]);
+    await act(page, { ref: 'Opt out of analytics', action: 'setPressed', args: [true] });
+    const optOut = page.getByRole('button', { name: 'Opt out of analytics' });
+    await expect(optOut).toHaveAttribute('aria-pressed', 'true');
+    expect(await page.evaluate(() => localStorage.getItem('portfolio-analytics-opt-out'))).toBe(
+      '1',
     );
-  });
-  await expect(optOut).toHaveAttribute('aria-pressed', 'true');
-});
+    await page.reload();
+    await page.waitForFunction(() => window.portfolioAgent);
+    await expect(optOut).toHaveAttribute('aria-pressed', 'true');
+    await optOut.click();
+    await expect(optOut).toHaveAttribute('aria-pressed', 'false');
+    expect(
+      await page.evaluate(() =>
+        document.querySelector('[data-analytics-opt-out]').parentElement.hasAttribute('pressed'),
+      ),
+    ).toBe(false);
+    expect(await page.evaluate(() => localStorage.getItem('portfolio-analytics-opt-out'))).toBe(
+      null,
+    );
+    await page.evaluate(() => {
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: 'portfolio-analytics-opt-out', newValue: '1' }),
+      );
+    });
+    await expect(optOut).toHaveAttribute('aria-pressed', 'true');
+  },
+);
 
 test('dialogs are centered, toasts stay clear, and the reading bar follows scroll', async ({
+  context,
   page,
+  request,
 }) => {
-  await open(page, '/');
-  await page.getByRole('button', { name: 'Search portfolio' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Search the portfolio' });
-  await expect(dialog).toBeVisible();
-  const viewport = page.viewportSize();
-  const box = await dialog.boundingBox();
-  expect(box.x).toBeGreaterThan(0);
-  expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThan(2);
-  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
-  const backdrop = await page.locator('#command-search .dialog-backdrop').boundingBox();
-  expect(backdrop).toMatchObject({ x: 0, y: 0, width: viewport.width, height: viewport.height });
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
+  const [{ slug }] = await (await request.get('/projects.json')).json();
+  const href = `/projects/${slug}`;
+  const projectPage = await context.newPage();
+  try {
+    // Load the project page in parallel with the homepage dialog and toast checks.
+    const readingBarCheck = (async () => {
+      // The reading progress bar hides under prefers-reduced-motion: reduce.
+      await projectPage.emulateMedia({ reducedMotion: 'no-preference' });
+      await open(projectPage, href);
+      const indicator = projectPage.locator(
+        '[data-reading-progress] [data-slot="progress-indicator"]',
+      );
+      await projectPage.evaluate(() =>
+        scrollTo({ top: document.body.scrollHeight / 2, behavior: 'instant' }),
+      );
+      await expect
+        .poll(async () => (await indicator.boundingBox())?.width ?? 0, {
+          intervals: [20, 50, 100],
+        })
+        .toBeGreaterThan(0);
+    })();
 
-  await page.getByRole('button', { name: 'Copy email address' }).click();
-  const toast = page.getByRole('region', { name: 'Notifications' }).getByRole('listitem');
-  await expect(toast).toBeVisible();
-  const toastBox = await toast.boundingBox();
-  expect(toastBox.x).toBeGreaterThanOrEqual(0);
-  expect(toastBox.x + toastBox.width).toBeLessThanOrEqual(viewport.width);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-    viewport.width,
-  );
-  await expect(page.locator('#live-toast')).toHaveCSS('pointer-events', 'none');
-  await expect(toast).toBeHidden({ timeout: 5000 });
+    const homepageCheck = (async () => {
+      // Time still flows, but the toast's 2.4-second dismissal timer can be fast-forwarded.
+      await page.clock.install();
+      await open(page, '/');
+      expect(await page.locator('a[href^="/projects/"]').first().getAttribute('href')).toBe(href);
+      await page.getByRole('button', { name: 'Search portfolio' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Search the portfolio' });
+      await expect(dialog).toBeVisible();
+      const viewport = page.viewportSize();
+      const box = await dialog.boundingBox();
+      expect(box.x).toBeGreaterThan(0);
+      expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThan(2);
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+      const backdrop = await page.locator('#command-search .dialog-backdrop').boundingBox();
+      expect(backdrop).toMatchObject({
+        x: 0,
+        y: 0,
+        width: viewport.width,
+        height: viewport.height,
+      });
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
 
-  const href = await page.locator('a[href^="/projects/"]').first().getAttribute('href');
-  await open(page, href);
-  const indicator = page.locator('[data-reading-progress] [data-slot="progress-indicator"]');
-  await page.evaluate(() => scrollTo(0, document.body.scrollHeight / 2));
-  await expect.poll(async () => (await indicator.boundingBox())?.width ?? 0).toBeGreaterThan(0);
+      await page.getByRole('button', { name: 'Copy email address' }).click();
+      const toast = page.getByRole('region', { name: 'Notifications' }).getByRole('listitem');
+      await expect(toast).toBeVisible();
+      const toastBox = await toast.boundingBox();
+      expect(toastBox.x).toBeGreaterThanOrEqual(0);
+      expect(toastBox.x + toastBox.width).toBeLessThanOrEqual(viewport.width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        viewport.width,
+      );
+      await expect(page.locator('#live-toast')).toHaveCSS('pointer-events', 'none');
+      await page.clock.fastForward(2400);
+      await expect(toast).toBeHidden();
+    })();
+
+    const results = await Promise.allSettled([homepageCheck, readingBarCheck]);
+    const failure = results.find((result) => result.status === 'rejected');
+    if (failure) throw failure.reason;
+  } finally {
+    await projectPage.close();
+  }
 });
 
-test('WebMCP registers ui-sdk and portfolio content tools without throwing when absent', async ({
-  page,
-  baseURL,
-}) => {
-  const pageErrors = [];
-  page.on('pageerror', (error) => pageErrors.push(error.message));
-
-  await open(page, '/');
-  expect(await page.evaluate(() => 'modelContext' in document)).toBe(false);
-  expect(pageErrors).toEqual([]);
-
-  await page.addInitScript(() => {
-    const registered = [];
-    window.webMcpTools = registered;
-    Object.defineProperty(document, 'modelContext', {
-      configurable: true,
-      writable: true,
-      value: {
-        // ui-sdk chains .catch() on registerTool(), so the stub returns a Promise.
-        registerTool(tool, options) {
-          registered.push({ tool, options });
-          return Promise.resolve();
+test(
+  'WebMCP registers ui-sdk and portfolio content tools without throwing when absent',
+  desktopOnly,
+  async ({ context, page, baseURL }) => {
+    const installModelContext = () => {
+      const registered = [];
+      window.webMcpTools = registered;
+      Object.defineProperty(document, 'modelContext', {
+        configurable: true,
+        writable: true,
+        value: {
+          // ui-sdk chains .catch() on registerTool(), so the stub returns a Promise.
+          registerTool(tool, options) {
+            registered.push({ tool, options });
+            return Promise.resolve();
+          },
         },
-      },
-    });
-  });
-
-  await open(page, '/');
-  expect(pageErrors).toEqual([]);
-
-  const metadata = await page.evaluate(() =>
-    window.webMcpTools.map(({ tool, options }) => ({
-      name: tool.name,
-      description: tool.description,
-      inputSchema: tool.inputSchema,
-      annotations: tool.annotations,
-      hasExecute: typeof tool.execute === 'function',
-      hasAbortSignal: options?.signal instanceof AbortSignal,
-    })),
-  );
-
-  const names = metadata.map((entry) => entry.name);
-  expect(new Set(names).size).toBe(names.length);
-  expect(names).toEqual(
-    expect.arrayContaining([
-      'snapshot',
-      'query',
-      'act',
-      'get_profile',
-      'list_projects',
-      'get_project',
-    ]),
-  );
-
-  for (const entry of metadata) {
-    expect(entry.description, `${entry.name} needs a description`).toBeTruthy();
-    expect(entry.inputSchema?.type, `${entry.name} needs an object inputSchema`).toBe('object');
-    expect(entry.inputSchema?.properties, `${entry.name} needs schema properties`).toEqual(
-      expect.any(Object),
-    );
-    expect(entry.hasExecute, `${entry.name} needs execute()`).toBe(true);
-    expect(entry.hasAbortSignal, `${entry.name} should pass an AbortSignal`).toBe(true);
-  }
-
-  for (const name of ['get_profile', 'list_projects', 'get_project']) {
-    const entry = metadata.find((item) => item.name === name);
-    expect(entry?.annotations?.readOnlyHint, `${name} should be read-only`).toBe(true);
-  }
-
-  const getProjectSchema = metadata.find((item) => item.name === 'get_project')?.inputSchema;
-  expect(getProjectSchema?.required).toEqual(['slug']);
-  expect(getProjectSchema?.properties?.slug?.type).toBe('string');
-
-  const results = await page.evaluate(async () => {
-    const byName = new Map(window.webMcpTools.map(({ tool }) => [tool.name, tool]));
-    return {
-      snapshot: await byName.get('snapshot').execute({}),
-      profile: await byName.get('get_profile').execute({}),
-      projects: await byName.get('list_projects').execute({}),
-      microlab: await byName.get('get_project').execute({ slug: 'hnh-microlab' }),
-      nixos: await byName.get('get_project').execute({ slug: 'def-con-34-nixos' }),
-      unknown: await byName.get('get_project').execute({ slug: 'does-not-exist' }),
-      missing: await byName.get('get_project').execute({}),
+      });
     };
-  });
 
-  expect(Array.isArray(results.snapshot)).toBe(true);
-  expect(results.snapshot.length).toBeGreaterThan(0);
+    const [absentPage, nestedPage] = await Promise.all([context.newPage(), context.newPage()]);
+    const pageErrors = [];
+    for (const target of [page, absentPage, nestedPage])
+      target.on('pageerror', (error) => pageErrors.push(error.message));
 
-  expect(results.profile).toMatchObject({
-    name: 'Caden Rothzeid',
-    summary: expect.stringContaining('cybersecurity'),
-    focus: 'Cybersecurity & systems',
-    stack: expect.arrayContaining(['Rust', 'Go', 'Python']),
-    contact: { email: 'caden@caden64.com' },
-    links: {
-      portfolio: expect.stringMatching(/\/$/),
-      github: 'https://github.com/Caden64',
-    },
-  });
+    try {
+      await Promise.all([
+        page.addInitScript(installModelContext),
+        nestedPage.addInitScript(installModelContext),
+      ]);
 
-  expect(results.projects.projects).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({
+      const settled = await Promise.allSettled([
+        (async () => {
+          await open(absentPage, '/');
+          return absentPage.evaluate(() => 'modelContext' in document);
+        })(),
+        open(page, '/'),
+        (async () => {
+          await open(nestedPage, '/projects/hnh-microlab');
+          return nestedPage.evaluate(() => {
+            const tool = window.webMcpTools.find(({ tool }) => tool.name === 'get_profile')?.tool;
+            return tool.execute({});
+          });
+        })(),
+      ]);
+      const failure = settled.find((result) => result.status === 'rejected');
+      if (failure) throw failure.reason;
+      const [absentHasModelContext, , nestedProfile] = settled.map((result) => result.value);
+
+      expect(absentHasModelContext).toBe(false);
+      expect(pageErrors).toEqual([]);
+
+      const metadata = await page.evaluate(() =>
+        window.webMcpTools.map(({ tool, options }) => ({
+          name: tool.name,
+          description: tool.description,
+          inputSchema: tool.inputSchema,
+          annotations: tool.annotations,
+          hasExecute: typeof tool.execute === 'function',
+          hasAbortSignal: options?.signal instanceof AbortSignal,
+        })),
+      );
+
+      const names = metadata.map((entry) => entry.name);
+      expect(new Set(names).size).toBe(names.length);
+      expect(names).toEqual(
+        expect.arrayContaining([
+          'snapshot',
+          'query',
+          'act',
+          'get_profile',
+          'list_projects',
+          'get_project',
+        ]),
+      );
+
+      for (const entry of metadata) {
+        expect(entry.description, `${entry.name} needs a description`).toBeTruthy();
+        expect(entry.inputSchema?.type, `${entry.name} needs an object inputSchema`).toBe('object');
+        expect(entry.inputSchema?.properties, `${entry.name} needs schema properties`).toEqual(
+          expect.any(Object),
+        );
+        expect(entry.hasExecute, `${entry.name} needs execute()`).toBe(true);
+        expect(entry.hasAbortSignal, `${entry.name} should pass an AbortSignal`).toBe(true);
+      }
+
+      for (const name of ['get_profile', 'list_projects', 'get_project']) {
+        const entry = metadata.find((item) => item.name === name);
+        expect(entry?.annotations?.readOnlyHint, `${name} should be read-only`).toBe(true);
+      }
+
+      const getProjectSchema = metadata.find((item) => item.name === 'get_project')?.inputSchema;
+      expect(getProjectSchema?.required).toEqual(['slug']);
+      expect(getProjectSchema?.properties?.slug?.type).toBe('string');
+
+      const results = await page.evaluate(async () => {
+        const byName = new Map(window.webMcpTools.map(({ tool }) => [tool.name, tool]));
+        return {
+          snapshot: await byName.get('snapshot').execute({}),
+          profile: await byName.get('get_profile').execute({}),
+          projects: await byName.get('list_projects').execute({}),
+          microlab: await byName.get('get_project').execute({ slug: 'hnh-microlab' }),
+          nixos: await byName.get('get_project').execute({ slug: 'def-con-34-nixos' }),
+          unknown: await byName.get('get_project').execute({ slug: 'does-not-exist' }),
+          missing: await byName.get('get_project').execute({}),
+        };
+      });
+
+      expect(Array.isArray(results.snapshot)).toBe(true);
+      expect(results.snapshot.length).toBeGreaterThan(0);
+
+      expect(results.profile).toMatchObject({
+        name: 'Caden Rothzeid',
+        summary: expect.stringContaining('cybersecurity'),
+        focus: 'Cybersecurity & systems',
+        stack: expect.arrayContaining(['Rust', 'Go', 'Python']),
+        contact: { email: 'caden@caden64.com' },
+        links: {
+          portfolio: expect.stringMatching(/\/$/),
+          github: 'https://github.com/Caden64',
+        },
+      });
+
+      expect(results.projects.projects).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            slug: 'hnh-microlab',
+            title: 'HnH Microlab',
+            summary: expect.stringContaining('Firecracker'),
+            url: expect.stringMatching(/\/projects\/hnh-microlab$/),
+          }),
+          expect.objectContaining({
+            slug: 'def-con-34-nixos',
+            title: 'DEF CON 34 NixOS',
+            summary: expect.stringContaining('NixOS'),
+            url: expect.stringMatching(/\/projects\/def-con-34-nixos$/),
+          }),
+        ]),
+      );
+
+      expect(results.microlab).toMatchObject({
         slug: 'hnh-microlab',
         title: 'HnH Microlab',
         summary: expect.stringContaining('Firecracker'),
         url: expect.stringMatching(/\/projects\/hnh-microlab$/),
-      }),
-      expect.objectContaining({
+        repoUrl: 'https://github.com/Caden64/microlab-ansible',
+        tags: expect.arrayContaining(['Firecracker', 'CTF']),
+        star: {
+          situation: expect.any(String),
+          task: expect.any(String),
+          action: expect.any(String),
+          result: expect.any(String),
+        },
+        details: expect.stringContaining('Hackers and Hops'),
+      });
+
+      expect(results.nixos).toMatchObject({
         slug: 'def-con-34-nixos',
         title: 'DEF CON 34 NixOS',
-        summary: expect.stringContaining('NixOS'),
         url: expect.stringMatching(/\/projects\/def-con-34-nixos$/),
-      }),
-    ]),
-  );
+        details: expect.stringContaining('NixOS'),
+      });
 
-  expect(results.microlab).toMatchObject({
-    slug: 'hnh-microlab',
-    title: 'HnH Microlab',
-    summary: expect.stringContaining('Firecracker'),
-    url: expect.stringMatching(/\/projects\/hnh-microlab$/),
-    repoUrl: 'https://github.com/Caden64/microlab-ansible',
-    tags: expect.arrayContaining(['Firecracker', 'CTF']),
-    star: {
-      situation: expect.any(String),
-      task: expect.any(String),
-      action: expect.any(String),
-      result: expect.any(String),
-    },
-    details: expect.stringContaining('Hackers and Hops'),
-  });
+      expect(results.unknown).toEqual({
+        error: expect.stringMatching(/does-not-exist.*hnh-microlab/),
+      });
+      expect(results.missing).toEqual({
+        error: expect.stringContaining('slug is required'),
+      });
 
-  expect(results.nixos).toMatchObject({
-    slug: 'def-con-34-nixos',
-    title: 'DEF CON 34 NixOS',
-    url: expect.stringMatching(/\/projects\/def-con-34-nixos$/),
-    details: expect.stringContaining('NixOS'),
-  });
-
-  expect(results.unknown).toEqual({
-    error: expect.stringMatching(/does-not-exist.*hnh-microlab/),
-  });
-  expect(results.missing).toEqual({
-    error: expect.stringContaining('slug is required'),
-  });
-
-  await open(page, '/projects/hnh-microlab');
-  expect(pageErrors).toEqual([]);
-  const nestedProfile = await page.evaluate(() => {
-    const tool = window.webMcpTools.find(({ tool }) => tool.name === 'get_profile')?.tool;
-    return tool.execute({});
-  });
-  expect(nestedProfile.links.portfolio).toBe(new URL('/', baseURL).href);
-});
+      expect(nestedProfile.links.portfolio).toBe(new URL('/', baseURL).href);
+      expect(pageErrors).toEqual([]);
+    } finally {
+      await Promise.all([absentPage.close(), nestedPage.close()]);
+    }
+  },
+);

@@ -2,6 +2,7 @@ portfolio/dist/
 node_modules/
 .astro/
 .wrangler/
+.cache/
 .agents/
 AGENTS.md
 previews/

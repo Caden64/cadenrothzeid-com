@@ -13,7 +13,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -67,40 +67,60 @@ test('Markdown image references with query strings or fragments use native URLs'
   }
 });
 
-async function createFixture(t) {
-  const root = await mkdtemp(join(tmpdir(), 'portfolio-markdown-'));
-  const modules = join(root, 'node_modules');
-  t.after(async () => {
-    await unlink(modules).catch((error) => {
-      if (error.code !== 'ENOENT') throw error;
-    });
-    await rm(root, { recursive: true, force: true });
+const symlinkType = process.platform === 'win32' ? 'junction' : 'dir';
+
+async function unlinkIfPresent(path) {
+  await unlink(path).catch((error) => {
+    if (error.code !== 'ENOENT') throw error;
   });
+}
 
-  await Promise.all(
-    ['src', 'public', 'assets', 'package.json', 'astro.config.mjs', 'tsconfig.json'].map((name) =>
-      cp(join(repository, name), join(root, name), { recursive: true }),
-    ),
-  );
-  await symlink(
-    join(repository, 'node_modules'),
-    modules,
-    process.platform === 'win32' ? 'junction' : 'dir',
-  );
+let cachedFixtureImages;
+function getFixtureImages() {
+  return (cachedFixtureImages ??= Promise.all([
+    sharp({ create: { width: 19, height: 13, channels: 3, background: '#92be6a' } })
+      .png()
+      .toBuffer(),
+    sharp({ create: { width: 23, height: 17, channels: 3, background: '#6abe92' } })
+      .png()
+      .toBuffer(),
+    sharp({ create: { width: 29, height: 19, channels: 3, background: '#6a92be' } })
+      .png()
+      .toBuffer(),
+    sharp({ create: { width: 31, height: 21, channels: 3, background: '#be926a' } })
+      .png()
+      .toBuffer(),
+  ]).then(([privateImage, sharedImage, privateReferenceImage, referenceImage]) => ({
+    privateImage,
+    sharedImage,
+    privateReferenceImage,
+    referenceImage,
+  })));
+}
 
-  // Share the installed dependencies while keeping build and content caches inside the fixture.
-  await writeFile(
-    join(root, 'astro.fixture.config.mjs'),
-    `
-    import config from './astro.config.mjs';
-    export default {
-      ...config,
-      cacheDir: './.cache/astro',
-      vite: { ...config.vite, cacheDir: './.cache/vite' },
-    };
-  `,
-  );
+const fixtureConfigSource = `import config from './astro.config.mjs';
+export default {
+  ...config,
+  cacheDir: './.cache/astro',
+  vite: { ...config.vite, cacheDir: './.cache/vite', build: { minify: false } },
+};
+`;
 
+const devFixtureConfigSource = `import config from './astro.config.mjs';
+export default {
+  ...config,
+  devToolbar: { enabled: false },
+  cacheDir: './.cache/astro',
+  vite: {
+    ...config.vite,
+    cacheDir: './.cache/vite',
+    optimizeDeps: { noDiscovery: true },
+    build: { minify: false },
+  },
+};
+`;
+
+function createAstroRunner(root, modules) {
   const args = (command) => [
     join(modules, 'astro/bin/astro.mjs'),
     command,
@@ -118,6 +138,93 @@ async function createFixture(t) {
     dev: () =>
       spawn(process.execPath, [...args('dev'), '--host', '127.0.0.1', '--port', '0'], options),
   };
+}
+
+async function createFixture(t, { mode = 'build' } = {}) {
+  const root = await mkdtemp(join(tmpdir(), 'portfolio-markdown-'));
+  const modules = join(root, 'node_modules');
+  const assets = join(root, 'assets');
+  t.after(async () => {
+    await Promise.all([unlinkIfPresent(modules), unlinkIfPresent(assets)]);
+    await rm(root, { recursive: true, force: true });
+  });
+
+  const devMode = mode === 'dev';
+  const publicImagesPrefix = `${join(repository, 'public', 'images')}${sep}`;
+  const ditherSteps = join(repository, 'public', 'images', 'dither-steps.svg');
+  const projectsDir = join(repository, 'src', 'content', 'projects');
+  const pagesDir = join(repository, 'src', 'pages');
+  const pagesPrefix = `${pagesDir}${sep}`;
+  const devPages = new Set([
+    join(pagesDir, 'projects'),
+    join(pagesDir, 'projects', '[slug].astro'),
+    join(pagesDir, 'projects', '[slug].md.ts'),
+    join(pagesDir, 'projects.json.ts'),
+    join(pagesDir, 'llms.txt.ts'),
+    join(pagesDir, 'llms-full.txt.ts'),
+  ]);
+  const publicDir = join(repository, 'public');
+  const publicPrefix = `${publicDir}${sep}`;
+  const devPublic = new Set([join(publicDir, 'profile.json')]);
+
+  await Promise.all([
+    ...['src', 'public', 'package.json', 'astro.config.mjs', 'tsconfig.json'].map((name) =>
+      cp(join(repository, name), join(root, name), {
+        recursive: true,
+        filter: (source) => {
+          if (source.startsWith(publicImagesPrefix) && (devMode || source !== ditherSteps))
+            return false;
+          if (!devMode) return true;
+          if (source === projectsDir) return false;
+          if (source.startsWith(pagesPrefix) && !devPages.has(source)) return false;
+          if (source.startsWith(publicPrefix) && !devPublic.has(source)) return false;
+          return true;
+        },
+      }),
+    ),
+    symlink(join(repository, 'node_modules'), modules, symlinkType),
+    symlink(join(repository, 'assets'), assets, symlinkType),
+    // Share the installed dependencies while keeping build and content caches inside the fixture.
+    writeFile(
+      join(root, 'astro.fixture.config.mjs'),
+      devMode ? devFixtureConfigSource : fixtureConfigSource,
+    ),
+  ]);
+
+  return createAstroRunner(root, modules);
+}
+
+async function createSyncFixture(t) {
+  const root = await mkdtemp(join(tmpdir(), 'portfolio-markdown-sync-'));
+  const modules = join(root, 'node_modules');
+  t.after(async () => {
+    await unlinkIfPresent(modules);
+    await rm(root, { recursive: true, force: true });
+  });
+
+  const projects = join(root, 'src', 'content', 'projects', 'fixtures');
+  await Promise.all([
+    mkdir(join(root, 'src', 'lib'), { recursive: true }),
+    mkdir(projects, { recursive: true }),
+    mkdir(join(root, 'public'), { recursive: true }),
+  ]);
+
+  const fixture = join(projects, 'draft-fixture.md');
+  await Promise.all([
+    ...[
+      'package.json',
+      'astro.config.mjs',
+      'tsconfig.json',
+      join('public', 'profile.json'),
+      join('src', 'content.config.ts'),
+      join('src', 'lib', 'content.mjs'),
+      join('src', 'lib', 'project-loader.ts'),
+    ].map((file) => cp(join(repository, file), join(root, file))),
+    symlink(join(repository, 'node_modules'), modules, symlinkType),
+    writeFile(join(root, 'astro.fixture.config.mjs'), fixtureConfigSource),
+  ]);
+
+  return { ...createAstroRunner(root, modules), fixture };
 }
 
 const devStartTimeoutMs = 45_000;
@@ -150,65 +257,74 @@ async function checkDevelopmentPreview(dev) {
         );
       }),
     ]);
-    const response = await fetch(`${origin}/projects/${draftSlug}`, {
-      signal: AbortSignal.timeout(devRequestTimeoutMs),
+
+    const request = (pathname) =>
+      fetch(`${origin}${pathname}`, { signal: AbortSignal.timeout(devRequestTimeoutMs) });
+
+    const draftPromise = request(`/projects/${draftSlug}`).then(async (response) => {
+      assert.equal(response.status, 200);
+      const html = await response.text();
+      assert.match(html, /Draft preview/);
+      assert.ok(html.includes(draftText));
+      return html;
     });
-    assert.equal(response.status, 200);
-    const html = await response.text();
-    assert.match(html, /Draft preview/);
-    assert.ok(html.includes(draftText));
-    const published = await fetch(`${origin}/projects/${publishedSlug}`, {
-      signal: AbortSignal.timeout(devRequestTimeoutMs),
+    const publishedPromise = request(`/projects/${publishedSlug}`).then(async (response) => {
+      assert.equal(response.status, 200);
+      return response.text();
     });
-    assert.equal(published.status, 200);
-    const publishedHtml = await published.text();
-    const images = [
-      [html, 'Private artwork', [19, 13]],
-      [html, 'Private reference artwork', [29, 19]],
-      [html, 'Shared artwork', [23, 17]],
-      [publishedHtml, 'Shared artwork', [23, 17]],
-      [publishedHtml, 'Reference artwork', [31, 21]],
-    ];
-    for (const [markup, alt, dimensions] of images) {
-      const image = artworkPath(markup, alt);
-      assert.ok(image, `The development page renders "${alt}"`);
-      const artwork = await fetch(new URL(image, origin), {
-        signal: AbortSignal.timeout(devRequestTimeoutMs),
-      });
-      assert.equal(artwork.status, 200, alt);
-      assert.match(artwork.headers.get('content-type'), /^image\//, alt);
-      await checkImageDimensions(Buffer.from(await artwork.arrayBuffer()), dimensions);
-    }
-    const catalog = await fetch(`${origin}/projects.json`, {
-      signal: AbortSignal.timeout(devRequestTimeoutMs),
-    });
-    assert.doesNotMatch(await catalog.text(), new RegExp(draftSlug));
-    const publishedMarkdown = await fetch(`${origin}/projects/${publishedSlug}.md`, {
-      signal: AbortSignal.timeout(devRequestTimeoutMs),
-    });
+
+    const imagesPromise = Promise.all([draftPromise, publishedPromise]).then(
+      ([html, publishedHtml]) => {
+        const images = [
+          [html, 'Private artwork', [19, 13]],
+          [html, 'Private reference artwork', [29, 19]],
+          [html, 'Shared artwork', [23, 17]],
+          [publishedHtml, 'Shared artwork', [23, 17]],
+          [publishedHtml, 'Reference artwork', [31, 21]],
+        ];
+        return Promise.all(
+          images.map(async ([markup, alt, dimensions]) => {
+            const image = artworkPath(markup, alt);
+            assert.ok(image, `The development page renders "${alt}"`);
+            const artwork = await fetch(new URL(image, origin), {
+              signal: AbortSignal.timeout(devRequestTimeoutMs),
+            });
+            assert.equal(artwork.status, 200, alt);
+            assert.match(artwork.headers.get('content-type'), /^image\//, alt);
+            await checkImageDimensions(Buffer.from(await artwork.arrayBuffer()), dimensions);
+          }),
+        );
+      },
+    );
+
+    const [catalog, publishedMarkdown, draftMarkdown, llms, llmsFull] = await Promise.all([
+      request('/projects.json'),
+      request(`/projects/${publishedSlug}.md`),
+      request(`/projects/${draftSlug}.md`),
+      request('/llms.txt'),
+      request('/llms-full.txt'),
+      imagesPromise,
+    ]);
+
     assert.equal(publishedMarkdown.status, 200);
     assert.equal(publishedMarkdown.headers.get('content-type'), 'text/markdown; charset=utf-8');
-    const publishedMarkdownBody = await publishedMarkdown.text();
-    assert.match(publishedMarkdownBody, /^# Fixture published\n/);
-    assert.ok(publishedMarkdownBody.includes('## Fixture heading'));
-    const draftMarkdown = await fetch(`${origin}/projects/${draftSlug}.md`, {
-      signal: AbortSignal.timeout(devRequestTimeoutMs),
-    });
     assert.equal(draftMarkdown.status, 404);
-    const llms = await fetch(`${origin}/llms.txt`, {
-      signal: AbortSignal.timeout(devRequestTimeoutMs),
-    });
     assert.equal(llms.status, 200);
     assert.equal(llms.headers.get('content-type'), 'text/plain; charset=utf-8');
-    const llmsBody = await llms.text();
-    assert.ok(llmsBody.includes(`https://caden.rothzeid.com/projects/${publishedSlug}.md`));
-    assert.doesNotMatch(llmsBody, new RegExp(draftSlug));
-    const llmsFull = await fetch(`${origin}/llms-full.txt`, {
-      signal: AbortSignal.timeout(devRequestTimeoutMs),
-    });
     assert.equal(llmsFull.status, 200);
     assert.equal(llmsFull.headers.get('content-type'), 'text/plain; charset=utf-8');
-    const llmsFullBody = await llmsFull.text();
+
+    const [catalogBody, publishedMarkdownBody, llmsBody, llmsFullBody] = await Promise.all([
+      catalog.text(),
+      publishedMarkdown.text(),
+      llms.text(),
+      llmsFull.text(),
+    ]);
+    assert.doesNotMatch(catalogBody, new RegExp(draftSlug));
+    assert.match(publishedMarkdownBody, /^# Fixture published\n/);
+    assert.ok(publishedMarkdownBody.includes('## Fixture heading'));
+    assert.ok(llmsBody.includes(`https://caden.rothzeid.com/projects/${publishedSlug}.md`));
+    assert.doesNotMatch(llmsBody, new RegExp(draftSlug));
     assert.ok(llmsFullBody.includes('# Fixture published'));
     assert.doesNotMatch(llmsFullBody, new RegExp(draftSlug));
   } finally {
@@ -218,7 +334,7 @@ async function checkDevelopmentPreview(dev) {
   }
 }
 
-async function checkMarkdownRendering(output, rendered) {
+async function checkMarkdownRendering(output, rendered, browser) {
   await writeAssetHeaders(output, await inspectAssets(output), {
     production: true,
     publicProduction: true,
@@ -228,9 +344,8 @@ async function checkMarkdownRendering(output, rendered) {
   assert.ok(policy);
   assert.doesNotMatch(policy, /'unsafe-inline'/);
 
-  const browser = await chromium.launch();
+  const page = await browser.newPage();
   try {
-    const page = await browser.newPage();
     page.setDefaultTimeout(30_000);
     const origin = 'http://portfolio-markdown.test';
     const projectUrl = `${origin}/projects/${publishedSlug}`;
@@ -305,43 +420,25 @@ async function checkMarkdownRendering(output, rendered) {
     assert.notEqual(await color(keyword), await color(string));
     assert.deepEqual(await page.evaluate(() => window.policyViolations), []);
   } finally {
-    await browser.close();
+    await page.close();
   }
 }
 
-test('Markdown renders published projects under the deployment CSP and keeps draft artwork private', async (t) => {
-  const { root, astro, dev } = await createFixture(t);
+// Adds a draft and a published Markdown project, with their artwork, to a fixture.
+async function writeProjectFixtures(root) {
   const projects = join(root, 'src', 'content', 'projects', 'fixtures');
   const fixture = join(projects, 'draft-fixture.md');
-  await mkdir(projects);
-  const privateImage = await sharp({
-    create: { width: 19, height: 13, channels: 3, background: '#92be6a' },
-  })
-    .png()
-    .toBuffer();
-  const sharedImage = await sharp({
-    create: { width: 23, height: 17, channels: 3, background: '#6abe92' },
-  })
-    .png()
-    .toBuffer();
-  const privateReferenceImage = await sharp({
-    create: { width: 29, height: 19, channels: 3, background: '#6a92be' },
-  })
-    .png()
-    .toBuffer();
-  const referenceImage = await sharp({
-    create: { width: 31, height: 21, channels: 3, background: '#be926a' },
-  })
-    .png()
-    .toBuffer();
-  await writeFile(join(projects, `${draftArtwork}.png`), privateImage);
-  await writeFile(join(projects, `${draftReferenceArtwork}.png`), privateReferenceImage);
-  await writeFile(join(projects, `${sharedArtwork}.png`), sharedImage);
-  await writeFile(join(projects, `${referenceArtwork}.png`), referenceImage);
-  await writeFile(join(root, 'public', publicArtwork), referenceImage);
-  await writeFile(
-    fixture,
-    `---
+  const [, { privateImage, sharedImage, privateReferenceImage, referenceImage }] =
+    await Promise.all([mkdir(projects, { recursive: true }), getFixtureImages()]);
+  await Promise.all([
+    writeFile(join(projects, `${draftArtwork}.png`), privateImage),
+    writeFile(join(projects, `${draftReferenceArtwork}.png`), privateReferenceImage),
+    writeFile(join(projects, `${sharedArtwork}.png`), sharedImage),
+    writeFile(join(projects, `${referenceArtwork}.png`), referenceImage),
+    writeFile(join(root, 'public', publicArtwork), referenceImage),
+    writeFile(
+      fixture,
+      `---
 title: Fixture draft
 summary: A fixture used to test draft exclusion.
 slug: ${draftSlug}
@@ -360,10 +457,10 @@ ${draftText}
 [private]: ./${draftReferenceArtwork}.png
 [shared]: ./${sharedArtwork}.png
 `,
-  );
-  await writeFile(
-    join(projects, 'published-fixture.md'),
-    `---
+    ),
+    writeFile(
+      join(projects, 'published-fixture.md'),
+      `---
 title: Fixture published
 summary: A fixture with Markdown features.
 slug: ${publishedSlug}
@@ -415,91 +512,133 @@ related: [${draftSlug}]
 const example = 'Highlighted code';
 \`\`\`
 `,
-  );
+    ),
+  ]);
+  return { fixture, privateImage, privateReferenceImage };
+}
 
-  await checkDevelopmentPreview(dev);
-  await astro('build');
-  const output = join(root, 'portfolio', 'dist');
-  const hnh = await readFile(join(output, 'projects', 'hnh-microlab.html'), 'utf8');
-  const nixos = await readFile(join(output, 'projects', 'def-con-34-nixos.html'), 'utf8');
-  assert.match(hnh, /<h2\b[^>]*id="star-summary-heading"[^>]*>\s*At a glance\b/);
-  assert.match(hnh, /<h2\b[^>]*id="infrastructure-automation"[^>]*>\s*Infrastructure automation\b/);
-  assert.match(hnh, /one Firecracker microVM per team per challenge/);
-  assert.match(nixos, /<h2\b[^>]*id="star-summary-heading"[^>]*>\s*At a glance\b/);
-  assert.match(nixos, /same shared module graph/);
-  const rendered = await readFile(join(output, 'projects', `${publishedSlug}.html`), 'utf8');
-  assert.match(rendered, /<h2\b[^>]*id="fixture-heading"/);
-  assert.match(rendered, /<strong>Bold Markdown<\/strong>/);
-  assert.match(rendered, /href="https:\/\/example\.com\/?"/);
-  assert.match(rendered, /Highlighted code/);
-  assert.doesNotMatch(rendered, /data-markdown-fixture/);
-  assert.equal(artworkPath(rendered, 'External literal percent'), 'https://example.com/100%25.png');
-  assert.equal(artworkPath(rendered, 'External escaped percent'), 'https://example.com/%25FF.png');
-  assert.match(rendered, /href="https:\/\/example\.com\/100%25\.png">External percent link<\/a>/);
-  assert.match(rendered, /href="https:\/\/example\.com\/%25FF\.png">External escape link<\/a>/);
-  assert.match(rendered, /<p>Blocked reference<\/p>/);
-  assert.match(rendered, /!\[Undefined reference\]\[missing\]/);
-  assert.doesNotMatch(rendered, /javascript:alert/);
-  for (const [alt, dimensions] of [
-    ['Shared artwork', [23, 17]],
-    ['Reference artwork', [31, 21]],
-  ]) {
-    const image = artworkPath(rendered, alt);
-    assert.match(image, /^\/_astro\//);
-    await checkImageDimensions(await readFile(join(output, image)), dimensions);
-  }
+async function checkBuild({ root, astro, privateImage, privateReferenceImage }) {
+  const browserPromise = chromium.launch();
+  let browser;
+  try {
+    await astro('build');
+    const output = join(root, 'portfolio', 'dist');
+    const [
+      hnh,
+      nixos,
+      rendered,
+      feed,
+      catalogSource,
+      security,
+      llms,
+      hnhMarkdown,
+      publishedMarkdown,
+      llmsFull,
+      entries,
+    ] = await Promise.all([
+      readFile(join(output, 'projects', 'hnh-microlab.html'), 'utf8'),
+      readFile(join(output, 'projects', 'def-con-34-nixos.html'), 'utf8'),
+      readFile(join(output, 'projects', `${publishedSlug}.html`), 'utf8'),
+      readFile(join(output, 'rss.xml'), 'utf8'),
+      readFile(join(output, 'projects.json'), 'utf8'),
+      readFile(join(output, '.well-known', 'security.txt'), 'utf8'),
+      readFile(join(output, 'llms.txt'), 'utf8'),
+      readFile(join(output, 'projects', 'hnh-microlab.md'), 'utf8'),
+      readFile(join(output, 'projects', `${publishedSlug}.md`), 'utf8'),
+      readFile(join(output, 'llms-full.txt'), 'utf8'),
+      readdir(output, { withFileTypes: true, recursive: true }),
+    ]);
 
-  const feed = await readFile(join(output, 'rss.xml'), 'utf8');
-  assert.match(feed, /<pubDate>Wed, 01 Jan 2025 00:00:00 GMT<\/pubDate>/);
-  const catalog = JSON.parse(await readFile(join(output, 'projects.json'), 'utf8'));
-  assert.deepEqual(
-    catalog.map((project) => project.slug),
-    ['hnh-microlab', 'def-con-34-nixos', publishedSlug],
-  );
-  assert.equal(typeof catalog[0].star?.result, 'string');
-  assert.equal(typeof catalog[1].star?.result, 'string');
-  assert.equal(catalog[2].star, undefined);
-  const security = await readFile(join(output, '.well-known', 'security.txt'), 'utf8');
-  assert.match(security, /^Contact: mailto:/m);
-  assert.match(
-    security,
-    /^Canonical: https:\/\/caden\.rothzeid\.com\/\.well-known\/security\.txt$/m,
-  );
-  const llms = await readFile(join(output, 'llms.txt'), 'utf8');
-  assert.ok(llms.includes('https://caden.rothzeid.com/projects/hnh-microlab.md'));
-  assert.ok(llms.includes('HTML: https://caden.rothzeid.com/projects/hnh-microlab'));
-  assert.ok(llms.includes('https://caden.rothzeid.com/projects.json'));
-  assert.ok(llms.includes('https://caden.rothzeid.com/rss.xml'));
-  assert.ok(llms.includes('https://caden.rothzeid.com/sitemap.xml'));
-  assert.ok(llms.includes('https://caden.rothzeid.com/llms-full.txt'));
-  assert.ok(llms.includes('https://github.com/Caden64'));
-  assert.ok(llms.includes('mailto:caden@caden64.com'));
-  const hnhMarkdown = await readFile(join(output, 'projects', 'hnh-microlab.md'), 'utf8');
-  assert.match(hnhMarkdown, /^# HnH Microlab\n/);
-  assert.ok(hnhMarkdown.includes('## STAR Summary'));
-  assert.ok(hnhMarkdown.includes('one Firecracker microVM per team per challenge'));
-  const publishedMarkdown = await readFile(join(output, 'projects', `${publishedSlug}.md`), 'utf8');
-  assert.match(publishedMarkdown, /^# Fixture published\n/);
-  assert.ok(publishedMarkdown.includes('- Published: 2025-01-01'));
-  assert.ok(publishedMarkdown.includes('## Fixture heading'));
-  const llmsFull = await readFile(join(output, 'llms-full.txt'), 'utf8');
-  assert.ok(llmsFull.includes('# HnH Microlab'));
-  assert.ok(llmsFull.includes('# DEF CON 34 NixOS'));
-  assert.ok(llmsFull.includes('# Fixture published'));
+    assert.match(hnh, /<h2\b[^>]*id="star-summary-heading"[^>]*>\s*At a glance\b/);
+    assert.match(
+      hnh,
+      /<h2\b[^>]*id="infrastructure-automation"[^>]*>\s*Infrastructure automation\b/,
+    );
+    assert.match(hnh, /one Firecracker microVM per team per challenge/);
+    assert.match(nixos, /<h2\b[^>]*id="star-summary-heading"[^>]*>\s*At a glance\b/);
+    assert.match(nixos, /same shared module graph/);
+    assert.match(rendered, /<h2\b[^>]*id="fixture-heading"/);
+    assert.match(rendered, /<strong>Bold Markdown<\/strong>/);
+    assert.match(rendered, /href="https:\/\/example\.com\/?"/);
+    assert.match(rendered, /Highlighted code/);
+    assert.doesNotMatch(rendered, /data-markdown-fixture/);
+    assert.equal(
+      artworkPath(rendered, 'External literal percent'),
+      'https://example.com/100%25.png',
+    );
+    assert.equal(
+      artworkPath(rendered, 'External escaped percent'),
+      'https://example.com/%25FF.png',
+    );
+    assert.match(rendered, /href="https:\/\/example\.com\/100%25\.png">External percent link<\/a>/);
+    assert.match(rendered, /href="https:\/\/example\.com\/%25FF\.png">External escape link<\/a>/);
+    assert.match(rendered, /<p>Blocked reference<\/p>/);
+    assert.match(rendered, /!\[Undefined reference\]\[missing\]/);
+    assert.doesNotMatch(rendered, /javascript:alert/);
 
-  const entries = await readdir(output, { withFileTypes: true, recursive: true });
-  const privateMarkers = [draftSlug, draftAlias, draftArtwork, draftReferenceArtwork];
-  for (const entry of entries) {
-    for (const marker of privateMarkers) assert.ok(!entry.name.includes(marker), entry.name);
-    if (!entry.isFile()) continue;
-    const bytes = await readFile(join(entry.parentPath, entry.name));
-    for (const marker of [...privateMarkers, draftText, privateImage, privateReferenceImage]) {
-      assert.ok(!bytes.includes(marker), entry.name);
+    assert.match(feed, /<pubDate>Wed, 01 Jan 2025 00:00:00 GMT<\/pubDate>/);
+    const catalog = JSON.parse(catalogSource);
+    assert.deepEqual(
+      catalog.map((project) => project.slug),
+      ['hnh-microlab', 'def-con-34-nixos', publishedSlug],
+    );
+    assert.equal(typeof catalog[0].star?.result, 'string');
+    assert.equal(typeof catalog[1].star?.result, 'string');
+    assert.equal(catalog[2].star, undefined);
+    assert.match(security, /^Contact: mailto:/m);
+    assert.match(
+      security,
+      /^Canonical: https:\/\/caden\.rothzeid\.com\/\.well-known\/security\.txt$/m,
+    );
+    assert.ok(llms.includes('https://caden.rothzeid.com/projects/hnh-microlab.md'));
+    assert.ok(llms.includes('HTML: https://caden.rothzeid.com/projects/hnh-microlab'));
+    assert.ok(llms.includes('https://caden.rothzeid.com/projects.json'));
+    assert.ok(llms.includes('https://caden.rothzeid.com/rss.xml'));
+    assert.ok(llms.includes('https://caden.rothzeid.com/sitemap.xml'));
+    assert.ok(llms.includes('https://caden.rothzeid.com/llms-full.txt'));
+    assert.ok(llms.includes('https://github.com/Caden64'));
+    assert.ok(llms.includes('mailto:caden@caden64.com'));
+    assert.match(hnhMarkdown, /^# HnH Microlab\n/);
+    assert.ok(hnhMarkdown.includes('## STAR Summary'));
+    assert.ok(hnhMarkdown.includes('one Firecracker microVM per team per challenge'));
+    assert.match(publishedMarkdown, /^# Fixture published\n/);
+    assert.ok(publishedMarkdown.includes('- Published: 2025-01-01'));
+    assert.ok(publishedMarkdown.includes('## Fixture heading'));
+    assert.ok(llmsFull.includes('# HnH Microlab'));
+    assert.ok(llmsFull.includes('# DEF CON 34 NixOS'));
+    assert.ok(llmsFull.includes('# Fixture published'));
+
+    const privateMarkers = [draftSlug, draftAlias, draftArtwork, draftReferenceArtwork];
+    const contentMarkers = [...privateMarkers, draftText, privateImage, privateReferenceImage];
+    for (const entry of entries) {
+      for (const marker of privateMarkers) assert.ok(!entry.name.includes(marker), entry.name);
     }
+
+    await Promise.all([
+      ...['Shared artwork', 'Reference artwork'].map(async (alt, index) => {
+        const dimensions = index === 0 ? [23, 17] : [31, 21];
+        const image = artworkPath(rendered, alt);
+        assert.match(image, /^\/_astro\//);
+        await checkImageDimensions(await readFile(join(output, image)), dimensions);
+      }),
+      ...entries
+        .filter((entry) => entry.isFile())
+        .map(async (entry) => {
+          const bytes = await readFile(join(entry.parentPath, entry.name));
+          for (const marker of contentMarkers) {
+            assert.ok(!bytes.includes(marker), entry.name);
+          }
+        }),
+    ]);
+
+    browser = await browserPromise;
+    await checkMarkdownRendering(output, rendered, browser);
+  } finally {
+    await (browser ?? (await browserPromise.catch(() => undefined)))?.close();
   }
+}
 
-  await checkMarkdownRendering(output, rendered);
-
+async function checkInvalidSlug({ astro, fixture }) {
   await writeFile(
     fixture,
     `---
@@ -516,4 +655,28 @@ slug: Invalid Slug
     );
     return true;
   });
-});
+}
+
+test(
+  'Markdown renders published projects under the deployment CSP and keeps draft artwork private',
+  { concurrency: true },
+  async (t) => {
+    // Each check gets its own copy of the same fixture, so the Astro dev server, the production
+    // build and the failing sync run side by side instead of one after another.
+    const fixture = async (t, options) => {
+      const created = await createFixture(t, options);
+      return { ...created, ...(await writeProjectFixtures(created.root)) };
+    };
+    await Promise.all([
+      t.test('the development server previews drafts and their artwork', async (t) =>
+        checkDevelopmentPreview((await fixture(t, { mode: 'dev' })).dev),
+      ),
+      t.test('the build publishes only non-draft content and renders it under the CSP', async (t) =>
+        checkBuild(await fixture(t, { mode: 'build' })),
+      ),
+      t.test('content sync rejects an invalid slug', async (t) =>
+        checkInvalidSlug(await createSyncFixture(t)),
+      ),
+    ]);
+  },
+);

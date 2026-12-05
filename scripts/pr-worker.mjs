@@ -9,6 +9,7 @@ import base from '../wrangler.json' with { type: 'json' };
 import {
   accountRequest,
   findAccessApp,
+  listAccessApps,
   previewDomain,
   protectPreviews,
   removeAccessApp,
@@ -18,6 +19,14 @@ import { wrangler } from './deploy-workers.mjs';
 import { retryAfterMs } from './deployment-api.mjs';
 
 const nativePreviews = `/workers/workers/${base.env.production.name}/previews`;
+const stagedFingerprints = new Map();
+
+async function settle(promises) {
+  const results = await Promise.allSettled(promises);
+  const failure = results.find((result) => result.status === 'rejected');
+  if (failure) throw failure.reason;
+  return results.map((result) => result.value);
+}
 
 class PublicPreviewError extends Error {}
 class UnexpectedPreviewUrlError extends Error {}
@@ -101,10 +110,16 @@ async function readPreviewOutput(path, name) {
   };
 }
 
-export async function publishPreview(directory, number, execute = execFileSync) {
+export async function publishPreview(
+  directory,
+  number,
+  execute = execFileSync,
+  { contentHash } = {},
+) {
   preview(number);
   const name = `pr-${number}`;
-  const tag = randomUUID();
+  const fingerprint = contentHash ?? stagedFingerprints.get(resolve(directory));
+  const tag = fingerprint ? `${fingerprint}-${randomUUID()}` : randomUUID();
   const outputDirectory = await mkdtemp(join(resolve(directory), '.wrangler-output-'));
   try {
     const outputPath = join(outputDirectory, 'preview.jsonl');
@@ -126,7 +141,12 @@ export async function publishPreview(directory, number, execute = execFileSync) 
         ],
         {
           cwd: directory,
-          env: { ...process.env, WRANGLER_OUTPUT_FILE_PATH: outputPath },
+          // Hiding the banner also skips Wrangler's npm update check.
+          env: {
+            WRANGLER_HIDE_BANNER: 'true',
+            ...process.env,
+            WRANGLER_OUTPUT_FILE_PATH: outputPath,
+          },
           // Asset progress and the human-facing JSON both appear on stdout.
           stdio: ['ignore', 'ignore', 'inherit'],
         },
@@ -254,12 +274,14 @@ export async function waitForProtectedPreview(urls, { fetcher = fetch, wait = de
   );
 }
 
-async function configurePreviewDomain() {
+async function inspectPreviewEnvironment(name) {
   const worker = base.env.production.name;
-  const [{ result: subdomain }, atHost, onWorker] = await Promise.all([
+  const [{ result: subdomain }, atHost, onWorker, apps, existing] = await settle([
     accountRequest(`/workers/scripts/${worker}/subdomain`),
     accountRequest(`/workers/domains?hostname=${previewDomain}`),
     accountRequest(`/workers/domains?service=${worker}`),
+    listAccessApps(),
+    nativePreview(name),
   ]);
   if (subdomain.enabled !== false || subdomain.previews_enabled !== false) {
     throw new Error('Disable workers.dev and version URLs before publishing private previews.');
@@ -280,18 +302,25 @@ async function configurePreviewDomain() {
   ) {
     throw new Error('Conflicting Worker preview domains. Production routing was not changed.');
   }
-  await protectPreviews();
-  if (atHost.result[0]?.previews_enabled !== true) {
-    // Attach only the preview hostname; never upload or deploy a production version.
-    await accountRequest('/workers/domains', 'PUT', {
-      hostname: previewDomain,
-      service: worker,
-      zone_id: production.zone_id,
-      environment: 'production',
-      enabled: false,
-      previews_enabled: true,
-    });
-  }
+  const configureDomain = async () => {
+    await protectPreviews(apps);
+    if (atHost.result[0]?.previews_enabled !== true) {
+      // Attach only the preview hostname; never upload or deploy a production version.
+      await accountRequest('/workers/domains', 'PUT', {
+        hostname: previewDomain,
+        service: worker,
+        zone_id: production.zone_id,
+        environment: 'production',
+        enabled: false,
+        previews_enabled: true,
+      });
+    }
+  };
+  const [, latest] = await settle([
+    configureDomain(),
+    existing ? latestPreviewDeployment(name) : undefined,
+  ]);
+  return { apps, existing, latest };
 }
 
 async function nativePreview(identifier) {
@@ -392,13 +421,16 @@ async function publishAndVerify(directory, number, publish, verify, withdrawOnEx
   if (failure) throw failure;
 }
 
-async function stagePreview(directory, source) {
+async function stagePreview(directory, options = {}) {
   // Lazy so PR cleanup can run without installed packages (deployment-assets needs parse5).
-  const { copyAssets, writeAssetHeaders } = await import('./deployment-assets.mjs');
+  const { copyAssets, extractGitAssets, stagedFingerprint, writeAssetHeaders } =
+    await import('./deployment-assets.mjs');
   const assetsDirectory = join(directory, 'assets');
   let inventory;
-  if (source) {
-    inventory = await copyAssets(source, assetsDirectory);
+  if (options.tree) {
+    inventory = await extractGitAssets(options.tree, assetsDirectory, options.cwd);
+  } else if (options.source) {
+    inventory = await copyAssets(options.source, assetsDirectory);
   } else {
     // Use only trusted placeholder bytes to provision the first PR and deployment hostnames.
     await mkdir(assetsDirectory, { recursive: true });
@@ -421,6 +453,45 @@ async function stagePreview(directory, source) {
       previews: {},
     }),
   );
+  return options.source || options.tree ? stagedFingerprint(directory, inventory) : undefined;
+}
+
+async function deployStagedPreview(number, staging, publish, verify) {
+  preview(number);
+  const directory = await mkdtemp(join(tmpdir(), 'portfolio-pr-'));
+  const resolvedDirectory = resolve(directory);
+  try {
+    // Validate and stage untrusted assets before any Cloudflare call.
+    const contentHash = await stagePreview(directory, staging);
+    if (contentHash) stagedFingerprints.set(resolvedDirectory, contentHash);
+    const name = `pr-${number}`;
+    const { apps, existing, latest } = await inspectPreviewEnvironment(name);
+    if (latest) {
+      await verifyPreviewUrls(number, { preview: existing, deployment: latest }, verify);
+    } else {
+      const placeholder = join(directory, 'placeholder');
+      await stagePreview(placeholder);
+      await publishAndVerify(placeholder, number, publish, verify, false);
+    }
+    const tag = latest?.annotations?.['workers/tag'];
+    const upToDate =
+      typeof contentHash === 'string' &&
+      typeof tag === 'string' &&
+      tag.startsWith(`${contentHash}-`);
+    if (!upToDate) {
+      await publishAndVerify(directory, number, publish, verify, true);
+    }
+    // Only retire the old PR Worker after publication and the anonymous Access check.
+    await deleteLegacyPreview(number, apps);
+    console.log(
+      upToDate
+        ? `Preview PR ${number} is already up to date at https://pr-${number}.${previewDomain}`
+        : `Deployed PR ${number} to https://pr-${number}.${previewDomain}`,
+    );
+  } finally {
+    stagedFingerprints.delete(resolvedDirectory);
+    await rm(directory, { recursive: true, force: true });
+  }
 }
 
 export async function deployPreview(
@@ -429,29 +500,15 @@ export async function deployPreview(
   publish = publishPreview,
   verify = waitForProtectedPreview,
 ) {
-  preview(number);
-  const directory = await mkdtemp(join(tmpdir(), 'portfolio-pr-'));
-  try {
-    // Validate and stage untrusted assets before any Cloudflare call.
-    await stagePreview(directory, source);
-    await configurePreviewDomain();
-    const name = `pr-${number}`;
-    const existing = await nativePreview(name);
-    const latest = existing && (await latestPreviewDeployment(name));
-    if (latest) {
-      await verifyPreviewUrls(number, { preview: existing, deployment: latest }, verify);
-    } else {
-      const placeholder = join(directory, 'placeholder');
-      await stagePreview(placeholder);
-      await publishAndVerify(placeholder, number, publish, verify, false);
-    }
-    await publishAndVerify(directory, number, publish, verify, true);
-    // Only retire the old PR Worker after publication and the anonymous Access check.
-    await deleteLegacyPreview(number);
-    console.log(`Deployed PR ${number} to https://pr-${number}.${previewDomain}`);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
+  await deployStagedPreview(number, { source }, publish, verify);
+}
+
+export async function deployPreviewTree(
+  number,
+  tree,
+  { cwd, publish = publishPreview, verify = waitForProtectedPreview } = {},
+) {
+  await deployStagedPreview(number, { tree, cwd }, publish, verify);
 }
 
 export async function deletePreview(number) {
@@ -474,10 +531,12 @@ async function legacyWorkerRequest(worker, method) {
   }
 }
 
-export async function deleteLegacyPreview(number) {
+export async function deleteLegacyPreview(number, apps) {
   const target = preview(number);
-  const domain = await workerDomain(target);
-  const app = await findAccessApp(target.host, target.appName);
+  const [domain, app] = await settle([
+    workerDomain(target),
+    findAccessApp(target.host, target.appName, apps),
+  ]);
   if (domain) {
     if (!validId(domain.zone_id)) throw new Error(`Missing zone for ${target.host}.`);
     const { result, result_info } = await zoneRequest(domain.zone_id, '/workers/routes');
@@ -511,13 +570,15 @@ export async function deleteLegacyPreview(number) {
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  const [action, number, source, ...extra] = process.argv.slice(2);
+  const [action, number, target, ...extra] = process.argv.slice(2);
   try {
-    if (action === 'deploy' && source && !extra.length) await deployPreview(number, source);
-    else if (action === 'delete' && number && !source) await deletePreview(number);
+    if (action === 'deploy' && target && !extra.length) await deployPreview(number, target);
+    else if (action === 'deploy-tree' && target && !extra.length)
+      await deployPreviewTree(number, target);
+    else if (action === 'delete' && number && !target) await deletePreview(number);
     else
       throw new Error(
-        'Usage: node scripts/pr-worker.mjs deploy PR_NUMBER ASSETS_DIR | delete PR_NUMBER',
+        'Usage: node scripts/pr-worker.mjs deploy PR_NUMBER ASSETS_DIR | deploy-tree PR_NUMBER TREE_OID | delete PR_NUMBER',
       );
   } catch (error) {
     console.error(error.message);

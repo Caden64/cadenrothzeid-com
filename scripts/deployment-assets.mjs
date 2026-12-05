@@ -1,7 +1,16 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { copyFile, lstat, mkdir, opendir, readFile, realpath, writeFile } from 'node:fs/promises';
+import {
+  copyFile,
+  link,
+  lstat,
+  mkdir,
+  opendir,
+  readFile,
+  realpath,
+  writeFile,
+} from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parse } from 'parse5';
@@ -94,19 +103,60 @@ export async function inspectAssets(source) {
 
 async function writeAssets(destination, assets, write) {
   await mkdir(destination);
-  for (const asset of assets) {
-    const path = join(destination, asset.path);
-    await mkdir(dirname(path), { recursive: true });
-    await write(asset, path);
-  }
+  for (const directory of new Set(assets.map((asset) => dirname(join(destination, asset.path)))))
+    await mkdir(directory, { recursive: true });
+  // The inventory rejects duplicate paths, so every write targets a distinct new file.
+  // Settle every write before reporting a failure so callers never clean up mid-write.
+  const results = await Promise.allSettled(
+    assets.map((asset) => write(asset, join(destination, asset.path))),
+  );
+  const failure = results.find((result) => result.status === 'rejected');
+  if (failure) throw failure.reason;
 }
 
-export async function copyAssets(source, destination) {
-  const assets = await inspectAssets(source);
-  await writeAssets(destination, assets, (asset, path) =>
-    copyFile(join(source, asset.path), path, constants.COPYFILE_EXCL),
-  );
+const hardlinkFallbackCodes = new Set(['EXDEV', 'EPERM', 'ENOSYS', 'EMLINK', 'EACCES']);
+
+export async function copyAssets(source, destination, inspected) {
+  const assets = inspected ?? (await inspectAssets(source));
+  let canHardlink = true;
+  await writeAssets(destination, assets, async (asset, path) => {
+    const src = join(source, asset.path);
+    if (canHardlink) {
+      try {
+        await link(src, path);
+        return;
+      } catch (error) {
+        if (!hardlinkFallbackCodes.has(error?.code)) throw error;
+        if (error.code === 'EXDEV' || error.code === 'ENOSYS') canHardlink = false;
+      }
+    }
+    await copyFile(src, path, constants.COPYFILE_EXCL);
+  });
   return assets;
+}
+
+export async function stagedFingerprint(directory, assets) {
+  const entries = [
+    ...assets.map(({ path }) => ({
+      key: `assets/${path}`,
+      file: join(directory, 'assets', path),
+    })),
+    { key: 'assets/_headers', file: join(directory, 'assets', '_headers') },
+    { key: 'wrangler.json', file: join(directory, 'wrangler.json') },
+  ].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+
+  const contents = await Promise.all(entries.map(({ file }) => readFile(file)));
+  const hash = createHash('sha256');
+  for (let i = 0; i < entries.length; i++) {
+    const key = Buffer.from(entries[i].key, 'utf8');
+    const content = contents[i];
+    hash.update(`${key.length}:${content.length}:`);
+    hash.update(key);
+    hash.update('\0');
+    hash.update(content);
+    hash.update('\0');
+  }
+  return hash.digest('hex').slice(0, 16);
 }
 
 export async function extractGitAssets(tree, destination, cwd = process.cwd()) {
@@ -133,6 +183,7 @@ export async function extractGitAssets(tree, destination, cwd = process.cwd()) {
   await writeAssets(destination, assets, async ({ oid }, path) => {
     await writeFile(path, blobs.get(oid), { flag: 'wx' });
   });
+  return assets;
 }
 
 // Read every blob through one `git cat-file --batch` process instead of one process per file.
@@ -192,16 +243,25 @@ function addInlineHashes(html, hashes) {
   }
 }
 
+// CSP sources for the inline scripts and styles of every HTML asset, in asset order.
+export async function inlineHashes(directory, assets) {
+  const hashes = { script: new Set(), style: new Set() };
+  const pages = await Promise.all(
+    assets
+      .filter(({ path }) => /\.html?$/i.test(path))
+      .map(({ path }) => readFile(join(directory, path), 'utf8')),
+  );
+  for (const html of pages) addInlineHashes(html, hashes);
+  return hashes;
+}
+
+// Pass `hashes` from inlineHashes() to reuse one HTML scan for several staged copies.
 export async function writeAssetHeaders(
   directory,
   assets,
-  { production = false, publicProduction = false } = {},
+  { production = false, publicProduction = false, hashes } = {},
 ) {
-  const hashes = { script: new Set(), style: new Set() };
-  for (const { path } of assets) {
-    if (/\.html?$/i.test(path))
-      addInlineHashes(await readFile(join(directory, path), 'utf8'), hashes);
-  }
+  hashes ??= await inlineHashes(directory, assets);
   // PostHog loads and sends through the same-origin /e proxy (worker/index.js), so 'self' covers it.
   const csp = [
     "default-src 'none'",

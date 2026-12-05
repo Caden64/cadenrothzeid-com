@@ -45,9 +45,9 @@ function allowedEmails() {
 export const previewDomain = 'previews.rothzeid.com';
 export const previewAccessName = 'Caden portfolio (PR previews)';
 
-export async function protectPreviews() {
+export async function protectPreviews(apps) {
   // Covers stable PR URLs and immutable deployment URLs. Keep this policy on cleanup.
-  await configureAccess(`*.${previewDomain}`, previewAccessName, true);
+  await configureAccess(`*.${previewDomain}`, previewAccessName, true, apps);
 }
 
 export function isProductionProtected() {
@@ -88,57 +88,80 @@ export async function configure(environment) {
   const host = domain.pattern;
 
   const protect = environment === 'preview' || isProductionProtected();
-  if (validPreviewRoute) await protectPreviews();
-  await configureAccess(host, `Caden portfolio (${environment})`, protect);
+  if (validPreviewRoute) {
+    const apps = await listAccessApps();
+    // Validate both applications against the shared snapshot before mutating either.
+    matchAccessApp(apps, `*.${previewDomain}`, previewAccessName);
+    matchAccessApp(apps, host, `Caden portfolio (${environment})`);
+    const results = await Promise.allSettled([
+      protectPreviews(apps),
+      configureAccess(host, `Caden portfolio (${environment})`, protect, apps),
+    ]);
+    const failure = results.find((result) => result.status === 'rejected');
+    if (failure) throw failure.reason;
+  } else {
+    await configureAccess(host, `Caden portfolio (${environment})`, protect);
+  }
 }
 
-export async function findAccessApp(host, name) {
-  // Match the app name AND its sole destination before editing or deleting it.
-  // Separate path-level apps take precedence over a hostname-wide Access policy.
-  let app;
+export async function listAccessApps() {
+  const apps = [];
   for (let page = 1; ; page++) {
     const data = await accountRequest(`/access/apps?per_page=100&page=${page}`);
-    for (const candidate of data.result) {
-      const destinations = candidate.destinations ?? [];
-      const uris = [
-        candidate.domain,
-        ...(candidate.self_hosted_domains ?? []),
-        ...destinations.map((d) => d.uri),
-      ].filter(Boolean);
-      const overlaps = (uri) => {
-        const hostname = uri.split('/')[0];
-        return hostname === host || (host.startsWith('*.') && hostname.endsWith(host.slice(1)));
-      };
-      if (candidate.name !== name && !uris.some(overlaps)) continue;
-      if (
-        app ||
-        !candidate.id ||
-        candidate.type !== 'self_hosted' ||
-        candidate.name !== name ||
-        candidate.domain !== host ||
-        uris.some((uri) => uri !== host) ||
-        destinations.some((d) => d.type !== 'public' || d.overrides?.length)
-      ) {
-        throw new Error(
-          `Conflicting Access application for ${host}. Review its name, destinations, and path rules.`,
-        );
-      }
-      app = candidate;
-    }
+    apps.push(...data.result);
     const lastPage = data.result_info?.total_pages;
     if (lastPage === undefined ? data.result.length < 100 : page >= lastPage) break;
   }
+  return apps;
+}
+
+function matchAccessApp(apps, host, name) {
+  // Match the app name AND its sole destination before editing or deleting it.
+  // Separate path-level apps take precedence over a hostname-wide Access policy.
+  let app;
+  for (const candidate of apps) {
+    const destinations = candidate.destinations ?? [];
+    const uris = [
+      candidate.domain,
+      ...(candidate.self_hosted_domains ?? []),
+      ...destinations.map((d) => d.uri),
+    ].filter(Boolean);
+    const overlaps = (uri) => {
+      const hostname = uri.split('/')[0];
+      return hostname === host || (host.startsWith('*.') && hostname.endsWith(host.slice(1)));
+    };
+    if (candidate.name !== name && !uris.some(overlaps)) continue;
+    if (
+      app ||
+      !candidate.id ||
+      candidate.type !== 'self_hosted' ||
+      candidate.name !== name ||
+      candidate.domain !== host ||
+      uris.some((uri) => uri !== host) ||
+      destinations.some((d) => d.type !== 'public' || d.overrides?.length)
+    ) {
+      throw new Error(
+        `Conflicting Access application for ${host}. Review its name, destinations, and path rules.`,
+      );
+    }
+    app = candidate;
+  }
   return app;
+}
+
+export async function findAccessApp(host, name, apps) {
+  return matchAccessApp(apps ?? (await listAccessApps()), host, name);
 }
 
 export async function removeAccessApp(id) {
   await accountRequest(`/access/apps/${encodeURIComponent(id)}`, 'DELETE');
 }
 
-export async function configureAccess(host, name, protect) {
+export async function configureAccess(host, name, protect, apps) {
   const emails = protect ? allowedEmails() : [];
   const request = (suffix, method, body) => accountRequest('/access/apps' + suffix, method, body);
-  const app = await findAccessApp(host, name);
+  const app =
+    apps !== undefined ? matchAccessApp(apps, host, name) : await findAccessApp(host, name);
 
   if (!protect) {
     if (app) await removeAccessApp(app.id);

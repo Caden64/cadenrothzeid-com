@@ -2,29 +2,49 @@ import { test, expect } from '@playwright/test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { stageWorker } from '../../scripts/deploy-workers.mjs';
+import { fileURLToPath } from 'node:url';
+import {
+  inlineHashes,
+  inspectAssets,
+  writeAssetHeaders,
+} from '../../scripts/deployment-assets.mjs';
 
-test('generated deployment CSP permits core site interactions', async ({ page }, testInfo) => {
-  // The policy is one response header for every viewport; staging it per project repeats work.
-  test.skip(testInfo.project.name !== 'desktop', 'The CSP is viewport-independent.');
+const dist = fileURLToPath(new URL('../../portfolio/dist', import.meta.url));
+const staticAssetPattern =
+  /\.(?:css|m?js|json|woff2?|png|webp|avif|jpe?g|gif|svg|ico|xml|txt|md|webmanifest)$/i;
+
+// The policy is one response header for every viewport; staging it per project repeats work.
+const desktopOnly = { tag: '@desktop-only' };
+
+test('generated deployment CSP permits core site interactions', desktopOnly, async ({ page }) => {
   const staging = await mkdtemp(join(tmpdir(), 'portfolio-csp-test-'));
   let policy;
   try {
-    await stageWorker(staging, 'production', true);
-    const headers = await readFile(join(staging, 'assets', '_headers'), 'utf8');
+    const assets = await inspectAssets(dist);
+    const hashes = await inlineHashes(dist, assets);
+    await writeAssetHeaders(staging, assets, {
+      production: true,
+      publicProduction: true,
+      hashes,
+    });
+    const headers = await readFile(join(staging, '_headers'), 'utf8');
     policy = headers.match(/^\s+Content-Security-Policy: (.+)$/m)?.[1];
     expect(policy).toBeTruthy();
   } finally {
     await rm(staging, { recursive: true, force: true });
   }
-  await page.route('**/*', async (route) => {
-    if (!route.request().isNavigationRequest()) return route.continue();
-    const response = await route.fetch();
-    await route.fulfill({
-      response,
-      headers: { ...response.headers(), 'content-security-policy': policy },
-    });
-  });
+  // Only intercept document navigations so static assets bypass Playwright's route layer.
+  await page.route(
+    (url) => !staticAssetPattern.test(url.pathname),
+    async (route) => {
+      if (!route.request().isNavigationRequest()) return route.continue();
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        headers: { ...response.headers(), 'content-security-policy': policy },
+      });
+    },
+  );
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {} } });
     window.policyViolations = [];
@@ -60,9 +80,13 @@ test('generated deployment CSP permits core site interactions', async ({ page },
   expect(await page.evaluate(() => window.policyViolations)).toEqual([]);
   await page.locator('[data-project-card]:visible a[href^="/projects/"]').first().click();
   await expect(page.locator('main article')).toBeVisible();
-  await page.evaluate(() => scrollTo(0, document.body.scrollHeight / 2));
+  // The reading progress bar hides under prefers-reduced-motion: reduce.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate(() => scrollTo({ top: document.body.scrollHeight / 2, behavior: 'instant' }));
   const indicator = page.locator('[data-reading-progress] [data-slot="progress-indicator"]');
-  await expect.poll(async () => (await indicator.boundingBox())?.width ?? 0).toBeGreaterThan(0);
+  await expect
+    .poll(async () => (await indicator.boundingBox())?.width ?? 0, { intervals: [20, 50, 100] })
+    .toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Copy link' }).click();
   await expect(page.getByRole('region', { name: 'Notifications' })).toContainText(
     'Project link copied',

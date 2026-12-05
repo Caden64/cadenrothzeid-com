@@ -1,44 +1,76 @@
 import { execFile } from 'node:child_process';
-import { cp, mkdir, mkdtemp, rm, symlink, unlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { extname, join, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium, expect } from '@playwright/test';
 
 const run = promisify(execFile);
+
 const repository = fileURLToPath(new URL('..', import.meta.url));
 const origin = 'http://portfolio-frontend.test';
 const longTitle = 'LongProjectTitle'.repeat(16);
 const longTag = 'LongProjectTag'.repeat(18);
 const longLink = `https://example.test/${'document'.repeat(40)}`;
 const address = 'portfolio@example.test';
+const symlinkType = process.platform === 'win32' ? 'junction' : 'dir';
+const mimeTypes = {
+  '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.txt': 'text/plain; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+  '.xml': 'application/xml; charset=utf-8',
+};
+
+async function unlinkIfPresent(path) {
+  await unlink(path).catch((error) => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+}
 
 async function buildFixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'portfolio-frontend-'));
   const modules = join(root, 'node_modules');
+  const assets = join(root, 'assets');
   t.after(async () => {
-    await unlink(modules).catch((error) => {
-      if (error.code !== 'ENOENT') throw error;
-    });
+    await Promise.all([unlinkIfPresent(modules), unlinkIfPresent(assets)]);
     await rm(root, { recursive: true, force: true });
   });
 
   const projects = join('src', 'content', 'projects');
-  await Promise.all(
-    ['src', 'public', 'assets', 'package.json', 'astro.config.mjs', 'tsconfig.json'].map((name) =>
+  const excludedProjects = join(repository, projects);
+  const pagesDir = join(repository, 'src', 'pages');
+  const pagesPrefix = `${pagesDir}${sep}`;
+  const allowedPages = new Set([
+    join(pagesDir, 'index.astro'),
+    join(pagesDir, 'projects'),
+    join(pagesDir, 'projects', '[slug].astro'),
+  ]);
+  const publicImagesPrefix = `${join(repository, 'public', 'images')}${sep}`;
+  const ditherSteps = join(repository, 'public', 'images', 'dither-steps.svg');
+
+  await Promise.all([
+    ...['src', 'public', 'package.json', 'astro.config.mjs', 'tsconfig.json'].map((name) =>
       cp(join(repository, name), join(root, name), {
         recursive: true,
-        filter: (source) => source !== join(repository, projects),
+        filter: (source) =>
+          source !== excludedProjects &&
+          (!source.startsWith(pagesPrefix) || allowedPages.has(source)) &&
+          !(source.startsWith(publicImagesPrefix) && source !== ditherSteps),
       }),
     ),
-  );
-  await symlink(
-    join(repository, 'node_modules'),
-    modules,
-    process.platform === 'win32' ? 'junction' : 'dir',
-  );
+    symlink(join(repository, 'node_modules'), modules, symlinkType),
+    symlink(join(repository, 'assets'), assets, symlinkType),
+  ]);
   await mkdir(join(root, projects), { recursive: true });
   await Promise.all([
     writeFile(
@@ -47,7 +79,7 @@ async function buildFixture(t) {
 export default {
   ...config,
   cacheDir: './.cache/astro',
-  vite: { ...config.vite, cacheDir: './.cache/vite' },
+  vite: { ...config.vite, cacheDir: './.cache/vite', build: { minify: false } },
 };`,
     ),
     writeFile(
@@ -121,14 +153,41 @@ An unpublished post.
   await run(
     process.execPath,
     [join(modules, 'astro', 'bin', 'astro.mjs'), 'build', '--config', 'astro.fixture.config.mjs'],
-    { cwd: root, env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1' }, timeout: 90_000 },
+    {
+      cwd: root,
+      env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1' },
+      timeout: 90_000,
+      windowsHide: true,
+    },
   );
   return join(root, 'portfolio', 'dist');
 }
 
-async function fixtureContext(browser, output) {
-  const context = await browser.newContext({ viewport: { width: 320, height: 800 } });
-  await context.route('**/*', (route) => {
+function createAssetReader(output) {
+  const cache = new Map();
+  return (relativePath) => {
+    let pending = cache.get(relativePath);
+    if (!pending) {
+      const fullPath = join(output, relativePath);
+      const contentType = mimeTypes[extname(fullPath).toLowerCase()] ?? 'application/octet-stream';
+      pending = readFile(fullPath)
+        .then((body) => ({ body, contentType }))
+        .catch((error) => {
+          if (error.code === 'ENOENT') return null;
+          throw error;
+        });
+      cache.set(relativePath, pending);
+    }
+    return pending;
+  };
+}
+
+async function fixtureContext(browser, readAsset) {
+  const context = await browser.newContext({
+    viewport: { width: 320, height: 800 },
+    reducedMotion: 'reduce',
+  });
+  await context.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort();
     if (url.pathname === '/analytics.js') {
@@ -139,7 +198,9 @@ async function fixtureContext(browser, output) {
     }
     const path = url.pathname === '/' ? '/index.html' : url.pathname;
     const file = path.includes('.') ? path : `${path}.html`;
-    return route.fulfill({ path: join(output, decodeURIComponent(file)) });
+    const asset = await readAsset(decodeURIComponent(file));
+    if (!asset) return route.fulfill({ status: 404 });
+    return route.fulfill(asset);
   });
   await context.addInitScript((fixtureOrigin) => {
     if (location.origin !== fixtureOrigin) return;
@@ -159,7 +220,7 @@ async function events(page) {
 }
 
 async function captured(page, name, properties) {
-  await expect.poll(() => events(page)).toContainEqual({ name, properties });
+  await expect.poll(() => events(page), { intervals: [50] }).toContainEqual({ name, properties });
 }
 
 async function fits(page, selector) {
@@ -177,16 +238,19 @@ test(
   'built portfolio interactions with optional content',
   { timeout: 120_000, concurrency: true },
   async (t) => {
-    // Each subtest uses its own browser context, so they run concurrently in one browser.
-    const output = await buildFixture(t);
-    const browser = await chromium.launch();
+    // Overlap Chromium startup with the fixture build, then run subtests concurrently in one browser.
+    const browserPromise = chromium.launch();
+    let browser;
     try {
+      const [output, launched] = await Promise.all([buildFixture(t), browserPromise]);
+      browser = launched;
+      const readAsset = createAssetReader(output);
       const subtest = (name, fn) => t.test(name, fn);
       await Promise.all([
         subtest(
           'reports public interaction metadata and keeps private search text out of URLs',
           async () => {
-            const context = await fixtureContext(browser, output);
+            const context = await fixtureContext(browser, readAsset);
             try {
               const page = await context.newPage();
               await page.goto(`${origin}/?q=neighbor#work`);
@@ -295,7 +359,7 @@ test(
         ),
 
         subtest('captures a pending Work search once during immediate reload', async () => {
-          const context = await fixtureContext(browser, output);
+          const context = await fixtureContext(browser, readAsset);
           try {
             const page = await context.newPage();
             await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
@@ -336,7 +400,7 @@ test(
         }),
 
         subtest('keeps the cards, chips and dialogs within 320 pixels', async () => {
-          const context = await fixtureContext(browser, output);
+          const context = await fixtureContext(browser, readAsset);
           try {
             const page = await context.newPage();
             await page.goto(origin);
@@ -391,7 +455,7 @@ test(
         subtest(
           'announces gallery changes and preserves author-selected neighboring projects',
           async () => {
-            const context = await fixtureContext(browser, output);
+            const context = await fixtureContext(browser, readAsset);
             try {
               const page = await context.newPage();
               await page.goto(`${origin}/projects/first-project`);
@@ -449,7 +513,7 @@ test(
         ),
 
         subtest('lets an agent discover, open, step through and close the gallery', async () => {
-          const context = await fixtureContext(browser, output);
+          const context = await fixtureContext(browser, readAsset);
           try {
             const page = await context.newPage();
             await page.goto(`${origin}/projects/first-project`);
@@ -500,7 +564,7 @@ test(
         }),
 
         subtest('keeps gallery focus when an arrow key removes the image fallback', async () => {
-          const context = await fixtureContext(browser, output);
+          const context = await fixtureContext(browser, readAsset);
           try {
             const page = await context.newPage();
             await page.route(`${origin}/fixture.svg`, (route) => route.fulfill({ status: 404 }));
@@ -530,7 +594,7 @@ test(
         }),
       ]);
     } finally {
-      await browser.close();
+      await (browser ?? (await browserPromise.catch(() => undefined)))?.close();
     }
   },
 );

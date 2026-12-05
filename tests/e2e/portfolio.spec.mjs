@@ -1,10 +1,12 @@
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const axePath = require.resolve('axe-core/axe.min.js');
+const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 
-test('copy feedback resets after repeated clicks', async ({ page }) => {
+// The reset timer is page logic that does not depend on the viewport.
+test('copy feedback resets after repeated clicks', { tag: '@desktop-only' }, async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {} } });
   });
@@ -18,13 +20,13 @@ test('copy feedback resets after repeated clicks', async ({ page }) => {
   await page.clock.pauseAt(now + 60_000);
   await copy.click();
   await expect(label).toHaveText('Copied');
-  await page.clock.runFor(1500);
+  await page.clock.fastForward(1500);
   await copy.click();
   await expect(label).toHaveText('Copied');
   // The second click restarts the 2-second timer, so the first timer must not reset the label.
-  await page.clock.runFor(1500);
+  await page.clock.fastForward(1500);
   await expect(label).toHaveText('Copied');
-  await page.clock.runFor(600);
+  await page.clock.fastForward(600);
   await expect(label).toHaveText('Copy');
 });
 
@@ -56,38 +58,61 @@ test('homepage and project navigation work without JavaScript', async ({ browser
 });
 
 test('public pages have no serious accessibility violations or runtime errors', async ({
+  context,
   page,
+  request,
 }) => {
+  const [{ slug }] = await (await request.get('/projects.json')).json();
+  const projectUrl = `/projects/${slug}`;
+  const extraPages = await Promise.all([context.newPage(), context.newPage()]);
+  const targets = [
+    { targetPage: page, url: '/' },
+    { targetPage: extraPages[0], url: projectUrl },
+    { targetPage: extraPages[1], url: '/404.html' },
+  ];
   const errors = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('/');
-  const projectUrl = await page.locator('a[href^="/projects/"]').first().getAttribute('href');
-  for (const url of ['/', projectUrl, '/404.html']) {
-    await page.goto(url);
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
-      `Horizontal overflow on ${url}`,
-    ).toBe(true);
-    await page.addScriptTag({ path: axePath });
-    const violations = await page.evaluate(async () => {
-      const result = await window.axe.run(document, {
-        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
-      });
-      return result.violations
-        .filter((item) => ['serious', 'critical'].includes(item.impact))
-        .map((item) => ({
-          id: item.id,
-          description: item.description,
-          nodes: item.nodes.map((node) => node.target),
-        }));
-    });
-    expect(violations, `Accessibility violations on ${url}`).toEqual([]);
-    const brokenImages = await page
-      .locator('img')
-      .evaluateAll((images) =>
-        images.filter((img) => img.complete && img.naturalWidth === 0).map((img) => img.src),
-      );
-    expect(brokenImages, `Broken images on ${url}`).toEqual([]);
+  try {
+    const results = await Promise.allSettled(
+      targets.map(async ({ targetPage, url }) => {
+        targetPage.on('pageerror', (error) => errors.push(`${url}: ${error.message}`));
+        await targetPage.goto(url);
+        if (url === '/') {
+          expect(
+            await targetPage.locator('a[href^="/projects/"]').first().getAttribute('href'),
+          ).toBe(projectUrl);
+        }
+        expect(
+          await targetPage.evaluate(
+            () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+          ),
+          `Horizontal overflow on ${url}`,
+        ).toBe(true);
+        await targetPage.addScriptTag({ content: axeSource });
+        const violations = await targetPage.evaluate(async () => {
+          const result = await window.axe.run(document, {
+            runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
+          });
+          return result.violations
+            .filter((item) => ['serious', 'critical'].includes(item.impact))
+            .map((item) => ({
+              id: item.id,
+              description: item.description,
+              nodes: item.nodes.map((node) => node.target),
+            }));
+        });
+        expect(violations, `Accessibility violations on ${url}`).toEqual([]);
+        const brokenImages = await targetPage
+          .locator('img')
+          .evaluateAll((images) =>
+            images.filter((img) => img.complete && img.naturalWidth === 0).map((img) => img.src),
+          );
+        expect(brokenImages, `Broken images on ${url}`).toEqual([]);
+      }),
+    );
+    const failure = results.find((result) => result.status === 'rejected');
+    if (failure) throw failure.reason;
+  } finally {
+    await Promise.all(extraPages.map((extraPage) => extraPage.close()));
   }
   expect(errors).toEqual([]);
 });
