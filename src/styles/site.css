@@ -1273,6 +1273,78 @@ html[data-js] .site-nav .icon-button[hidden] {
 .post-actions:empty {
   display: none;
 }
+.post-star {
+  margin-block: clamp(1.5rem, 4vw, 2.5rem);
+  border-top-color: var(--pink);
+  display: grid;
+  gap: 1.15rem;
+}
+.post-star-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.45rem 1rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--border);
+}
+.post-star-heading {
+  margin: 0;
+  font: 750 clamp(1.3rem, 2.4vw, 1.6rem)/1.15 var(--font-display);
+  letter-spacing: -0.025em;
+}
+.star-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+  margin: 0;
+}
+.star-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 1rem 1.1rem;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+}
+.star-item-result {
+  background: var(--accent-surface);
+  border-color: var(--pink-border);
+}
+.star-term {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0;
+  font: 600 0.78rem/1 var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--pink-bright);
+}
+.star-badge {
+  display: inline-grid;
+  place-content: center;
+  width: 1.45rem;
+  height: 1.45rem;
+  flex-shrink: 0;
+  background: var(--pink-soft);
+  border: 1px solid var(--pink-border);
+  font: 700 0.78rem/1 var(--font-mono);
+  color: var(--pink-bright);
+}
+.star-description {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.96rem;
+  line-height: 1.62;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 680px) {
+  .star-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .post-toc {
   margin-block: 2rem;
   padding: 0.65rem 1rem;
@@ -1816,7 +1888,8 @@ html[data-js] .site-nav .icon-button[hidden] {
     display: none !important;
   }
   .tile,
-  .project-card {
+  .project-card,
+  .star-item {
     background: #fff !important;
     color: #111 !important;
     border-color: #ccc !important;

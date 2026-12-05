@@ -1,0 +1,37 @@
+---
+import type { Project } from '../lib/site';
+
+interface Props {
+  star: NonNullable<Project['star']>;
+}
+
+const { star } = Astro.props;
+const items = [
+  { key: 'S', label: 'Situation', text: star.situation },
+  { key: 'T', label: 'Task', text: star.task },
+  { key: 'A', label: 'Action', text: star.action },
+  { key: 'R', label: 'Result', text: star.result, highlight: true },
+];
+---
+
+<section class="tile post-star" aria-labelledby="star-summary-heading">
+  <div class="post-star-header">
+    <span class="tile-label">STAR Summary</span>
+    <h2 id="star-summary-heading" class="post-star-heading">
+      At a glance
+    </h2>
+  </div>
+  <dl class="star-grid">
+    {items.map((item) => (
+      <div class:list={['star-item', { 'star-item-result': item.highlight }]}>
+        <dt class="star-term">
+          <span class="star-badge" aria-hidden="true">
+            {item.key}
+          </span>
+          <span>{item.label}</span>
+        </dt>
+        <dd class="star-description">{item.text}</dd>
+      </div>
+    ))}
+  </dl>
+</section>

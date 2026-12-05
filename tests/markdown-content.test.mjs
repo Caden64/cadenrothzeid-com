@@ -384,9 +384,11 @@ const example = 'Highlighted code';
   const output = join(root, 'portfolio', 'dist');
   const hnh = await readFile(join(output, 'projects', 'hnh-microlab.html'), 'utf8');
   const nixos = await readFile(join(output, 'projects', 'def-con-34-nixos.html'), 'utf8');
-  assert.match(hnh, /<h2\b[^>]*>\s*Infrastructure\b/);
-  assert.match(hnh, /An rCTF extension schedules challenge VMs across hosts/);
-  assert.match(nixos, /Both builds use the same Nix flake/);
+  assert.match(hnh, /<h2\b[^>]*id="star-summary-heading"[^>]*>\s*At a glance\b/);
+  assert.match(hnh, /<h2\b[^>]*id="infrastructure-automation"[^>]*>\s*Infrastructure automation\b/);
+  assert.match(hnh, /one Firecracker microVM per team per challenge/);
+  assert.match(nixos, /<h2\b[^>]*id="star-summary-heading"[^>]*>\s*At a glance\b/);
+  assert.match(nixos, /same shared module graph/);
   const rendered = await readFile(join(output, 'projects', `${publishedSlug}.html`), 'utf8');
   assert.match(rendered, /<h2\b[^>]*id="fixture-heading"/);
   assert.match(rendered, /<strong>Bold Markdown<\/strong>/);
@@ -416,6 +418,9 @@ const example = 'Highlighted code';
     catalog.map((project) => project.slug),
     ['hnh-microlab', 'def-con-34-nixos', publishedSlug],
   );
+  assert.equal(typeof catalog[0].star?.result, 'string');
+  assert.equal(typeof catalog[1].star?.result, 'string');
+  assert.equal(catalog[2].star, undefined);
   const security = await readFile(join(output, '.well-known', 'security.txt'), 'utf8');
   assert.match(security, /^Contact: mailto:/m);
   assert.match(

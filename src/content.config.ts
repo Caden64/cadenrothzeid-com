@@ -27,6 +27,13 @@ const galleryImage = z
     path: ['width'],
   });
 
+const starSummary = z.strictObject({
+  situation: text.min(1),
+  task: text.min(1),
+  action: text.min(1),
+  result: text.min(1),
+});
+
 const projects = defineCollection({
   loader: projectLoader(),
   schema: z
@@ -34,6 +41,7 @@ const projects = defineCollection({
       slug,
       title: text.min(1),
       summary: text.min(1),
+      star: starSummary.optional(),
       role: text.optional(),
       status: text.optional(),
       date: date.optional(),

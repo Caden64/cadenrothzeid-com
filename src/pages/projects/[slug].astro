@@ -5,6 +5,7 @@ import ExternalLink from '../../components/ExternalLink.astro';
 import Icon from '../../components/Icon.astro';
 import ProjectCover from '../../components/ProjectCover.astro';
 import ProjectGallery from '../../components/ProjectGallery.astro';
+import ProjectStarSummary from '../../components/ProjectStarSummary.astro';
 import SiteLayout from '../../layouts/SiteLayout.astro';
 import '../../styles/markdown.css';
 import { projectHref } from '../../lib/content.mjs';
@@ -33,9 +34,9 @@ if (Astro.params.slug !== project.slug) return Astro.redirect(path, 308);
 const { profile, projects } = await getSiteContent();
 const { Content, headings } = await render(project.entry);
 const toc = headings.filter((item) => item.depth <= 3);
-const minutes = project.details
-  ? Math.max(1, Math.ceil(String(project.details).trim().split(/\s+/).length / 225))
-  : 0;
+const starText = project.star ? Object.values(project.star).join(' ') : '';
+const bodyText = [starText, String(project.details || '')].filter(Boolean).join(' ').trim();
+const minutes = bodyText ? Math.max(1, Math.ceil(bodyText.split(/\s+/).length / 225)) : 0;
 const image = project.draft ? '/social/index.png' : projectSocialImage(project.slug);
 const url = absoluteUrl(path, Astro.site!);
 const all = publishedProjects(projects);
@@ -169,6 +170,7 @@ const schema = project.draft
       <div class="post-media">
         <ProjectCover project={project} eager />
       </div>
+      {project.star && <ProjectStarSummary star={project.star} />}
       {toc.length > 1 && (
         <nav class="post-toc" aria-label="On this page">
           <p>On this page</p>
