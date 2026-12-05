@@ -39,8 +39,7 @@ function isPrettierIgnored(path) {
     path === 'package-lock.json' ||
     path.startsWith('test-results/') ||
     path.startsWith('playwright-report/') ||
-    path.endsWith('.cmd') ||
-    path === 'skills-lock.json'
+    path.endsWith('.cmd')
   );
 }
 
@@ -57,6 +56,7 @@ const KNOWN_EXACT_PATHS = new Set([
   'package.json',
   'playwright.config.mjs',
   'scripts/check-content.mjs',
+  'scripts/check-dist.mjs',
   'scripts/ci-cache.mjs',
   'scripts/ci-validate.sh',
   'scripts/configure-cloudflare.mjs',
@@ -66,7 +66,6 @@ const KNOWN_EXACT_PATHS = new Set([
   'scripts/pr-preview.sh',
   'scripts/pr-worker.mjs',
   'scripts/run-parallel.sh',
-  'skills-lock.json',
   'tsconfig.json',
   'wrangler.json',
 ]);

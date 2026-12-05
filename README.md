@@ -10,7 +10,7 @@ Use the Node.js and npm versions specified in `package.json`. Run `npm install` 
 
 Run `npm run build` to generate the static site and `npm run preview` to serve that build locally. Run `npm run check:workers` to dry-run both Worker environments.
 
-Run `npx playwright install chromium` once before running local tests. Both `npm test` (which includes an isolated Markdown/browser integration fixture) and `npm run test:e2e` require this browser. Run `npm run verify` for formatting, type and content checks, unit and browser tests, the static build, and the Worker dry runs.
+Run `npx playwright install chromium` once before running local tests. Both `npm test` (which includes an isolated Markdown/browser integration fixture) and `npm run test:e2e` require this browser. Run `npm run verify` for formatting, type and content checks, unit and browser tests, a rebuild that fails if the committed `portfolio/dist/` is stale, and the Worker dry runs.
 
 ## Write a project post
 
@@ -70,7 +70,7 @@ photoAlt: Caden Rothzeid at a Hackers and Hops meetup
 ---
 ```
 
-The site uses the profile email for `/.well-known/security.txt`. Review that contact and update `Expires` in `src/pages/.well-known/security.txt.ts` before it expires. Set the new date less than one year ahead.
+The site uses the profile email for `/.well-known/security.txt`. `npm test` fails once its `Expires` date in `src/pages/.well-known/security.txt.ts` has passed.
 
 ## Cloudflare Workers
 
@@ -82,7 +82,7 @@ Open a pull request from any feature branch. For example, PR #42 gets the branch
 
 The preview job runs `wrangler preview`, never a production deployment. It attaches `previews.rothzeid.com` as a preview-only domain through the Cloudflare API after protecting `*.previews.rothzeid.com` with the email allowlist. This covers both stable PR links and individual deployment URLs; `workers.dev` URLs remain disabled. Production content, its hostname, and its Access policy are unchanged by PR jobs.
 
-`cloudflare.yml` is the only CI/CD workflow, with one `portfolio` job. Same-repository PRs check out the event's exact head revision, run formatting, type checks, unit tests, a build, content checks, Worker dry runs and browser tests, then deploy the committed `portfolio/dist/` with that revision's deployment tools. Repository writers are trusted to change CI/CD code; this avoids rejecting new asset formats with stale default-branch tools. Stale events skip deployment when the live PR revision or state has changed; that check runs first, so a superseded event exits before checkout, install or tests. The job runs in the digest-pinned `mcr.microsoft.com/playwright` image, which already contains Chromium and its system libraries. When upgrading `@playwright/test`, update the image tag and digest to the same version. Every check that gates deployment lives in `scripts/ci-validate.sh`; see [CI caching](#ci-caching) for how the workflow skips work it has already done. PR closure skips `npm ci` because cleanup only calls the Cloudflare and Forgejo APIs; keep `scripts/pr-worker.mjs` and its imports free of top-level package imports. Reserve the `previews/pr-<number>` branch names for Forgejo.
+`cloudflare.yml` is the only CI/CD workflow, with one `portfolio` job. Same-repository PRs check out the event's exact head revision, run formatting, type checks, unit tests, a build, content checks, Worker dry runs and browser tests, then deploy the committed `portfolio/dist/` with that revision's deployment tools. Repository writers are trusted to change CI/CD code; this avoids rejecting new asset formats with stale default-branch tools. Stale events skip deployment when the live PR revision or state has changed; that check runs first, so a superseded event exits before checkout, install or tests. The job runs in the digest-pinned `mcr.microsoft.com/playwright` image, which already contains Chromium and its system libraries. Every check that gates deployment lives in `scripts/ci-validate.sh`; see [CI caching](#ci-caching) for how the workflow skips work it has already done. PR closure skips `npm ci` because cleanup only calls the Cloudflare and Forgejo APIs. Reserve the `previews/pr-<number>` branch names for Forgejo.
 
 Fork previews and PR closure use default-branch tools. Fork code and package scripts are never executed: only committed static assets are extracted and validated before deployment. Fork previews do not run the source-code test suite. Closure skips source validation so a broken or deleted feature branch cannot prevent cleanup. The same job handles production and shared-staging pushes after validation.
 

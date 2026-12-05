@@ -1,5 +1,12 @@
+import { createHash } from 'node:crypto';
 import { availableParallelism } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
+
+// Each checkout gets its own port. With a shared port, reuseExistingServer would let one worktree's
+// tests run against another worktree's build.
+const checkout = fileURLToPath(new URL('.', import.meta.url));
+const port = 20_000 + (createHash('sha256').update(checkout).digest().readUInt32BE(0) % 20_000);
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -11,7 +18,7 @@ export default defineConfig({
   workers: process.env.CI ? '100%' : Math.min(4, availableParallelism()),
   reporter: 'list',
   use: {
-    baseURL: 'http://127.0.0.1:4322',
+    baseURL: `http://127.0.0.1:${port}`,
     reducedMotion: 'reduce',
     trace: 'on-first-retry',
     launchOptions: {
@@ -25,8 +32,8 @@ export default defineConfig({
   ],
   webServer: {
     // Serves the built portfolio/dist with `astro preview` routing, without booting Vite.
-    command: 'node tests/e2e/static-server.mjs 4322',
-    url: 'http://127.0.0.1:4322',
+    command: `node tests/e2e/static-server.mjs ${port}`,
+    url: `http://127.0.0.1:${port}`,
     reuseExistingServer: !process.env.CI,
   },
 });
