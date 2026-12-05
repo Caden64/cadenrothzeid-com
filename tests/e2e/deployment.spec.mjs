@@ -26,6 +26,7 @@ test('generated deployment CSP permits core site interactions', async ({ page },
     });
   });
   await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {} } });
     window.policyViolations = [];
     document.addEventListener('securitypolicyviolation', (event) => {
       window.policyViolations.push({
@@ -38,10 +39,33 @@ test('generated deployment CSP permits core site interactions', async ({ page },
   await page.getByRole('button', { name: /^CTF(?:\s|$)/ }).click();
   await expect(page.locator('[data-project-card]:visible')).toHaveCount(1);
   await page.keyboard.press('Control+k');
-  await expect(page.getByRole('dialog', { name: 'Search the portfolio' })).toBeVisible();
+  const searchDialog = page.getByRole('dialog', { name: 'Search the portfolio' });
+  await expect(searchDialog).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(searchDialog).toBeHidden();
+  await page.getByRole('button', { name: 'Light theme' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.getByRole('button', { name: 'Copy email address' }).click();
+  await expect(page.getByRole('region', { name: 'Notifications' })).toContainText('Email copied');
+  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+  const terminal = page.getByRole('dialog', { name: 'Portfolio terminal' });
+  await terminal.getByRole('textbox', { name: 'Terminal command' }).fill('cat stack');
+  await terminal.getByRole('button', { name: 'Run' }).click();
+  await expect(terminal.locator('[data-terminal-output]')).toContainText('Rust');
+  await page.keyboard.press('Escape');
+  await expect(terminal).toBeHidden();
+  // ui-sdk only styles itself through adopted sheets under this policy.
+  expect(await page.evaluate(() => document.adoptedStyleSheets.length)).toBeGreaterThan(0);
+  await expect(page.locator('#tag-filter-bar')).toHaveCSS('display', 'flex');
   expect(await page.evaluate(() => window.policyViolations)).toEqual([]);
   await page.locator('[data-project-card]:visible a[href^="/projects/"]').first().click();
   await expect(page.locator('main article')).toBeVisible();
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight / 2));
+  const indicator = page.locator('[data-reading-progress] [data-slot="progress-indicator"]');
+  await expect.poll(async () => (await indicator.boundingBox())?.width ?? 0).toBeGreaterThan(0);
+  await page.getByRole('button', { name: 'Copy link' }).click();
+  await expect(page.getByRole('region', { name: 'Notifications' })).toContainText(
+    'Project link copied',
+  );
   expect(await page.evaluate(() => window.policyViolations)).toEqual([]);
 });

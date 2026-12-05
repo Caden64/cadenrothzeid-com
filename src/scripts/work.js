@@ -1,17 +1,27 @@
+import '@ui-sdk/web/button';
+import '@ui-sdk/web/field';
+import '@ui-sdk/web/input';
+import '@ui-sdk/web/toggle';
+import { withSource } from '@ui-sdk/web/observe';
 import { installTrackedSearch } from './search-analytics.js';
 
 const search = document.querySelector('[data-project-search]');
 if (search) {
+  const field = search.closest('ui-input');
   const grid = document.querySelector('#projects-grid');
   const cards = [...grid.querySelectorAll('[data-project-card]')].map((card) => ({
     card,
     tags: JSON.parse(card.dataset.projectTags),
     text: card.dataset.searchText.toLocaleLowerCase(),
   }));
-  const buttons = [...document.querySelectorAll('[data-filter-tag]')];
+  const group = document.querySelector('#tag-filter-bar');
+  const toggles = [...(group?.querySelectorAll('ui-toggle') ?? [])].map((toggle) => ({
+    value: toggle.getAttribute('value'),
+    tag: toggle.querySelector('[data-filter-tag]').dataset.filterTag,
+  }));
   const count = document.querySelector('#project-count');
   const status = document.querySelector('#projects-status');
-  const reset = document.querySelector('[data-reset-filters]');
+  const reset = document.querySelector('[data-reset-filters]').closest('ui-button');
   let tag = '';
 
   function render() {
@@ -30,16 +40,23 @@ if (search) {
     grid.dataset.count = String(visible);
     grid.hidden = visible === 0;
     status.hidden = visible > 0;
-    for (const button of buttons)
-      button.setAttribute('aria-pressed', String(button.dataset.filterTag === tag));
     return visible;
+  }
+
+  function showTag() {
+    const value = toggles.find((toggle) => toggle.tag === tag)?.value;
+    if (group && value != null) group.value = [value];
   }
 
   function fromLocation() {
     const params = new URLSearchParams(location.search);
     const candidate = params.get('tag') ?? '';
-    tag = buttons.some((button) => button.dataset.filterTag === candidate) ? candidate : '';
-    search.value = history.state?.projectSearchQuery ?? '';
+    tag = toggles.some((toggle) => toggle.tag === candidate) ? candidate : '';
+    const query = history.state?.projectSearchQuery ?? '';
+    // Until ui-input mounts on the next microtask, its value setter leaves the native input alone.
+    search.value = query;
+    field.value = query;
+    showTag();
     render();
   }
 
@@ -54,21 +71,30 @@ if (search) {
     return render();
   }
 
-  for (const button of buttons)
-    button.addEventListener('click', () => {
-      if (tag === button.dataset.filterTag) return;
-      tag = button.dataset.filterTag;
-      const result_count = update('pushState');
-      window.portfolioAnalytics?.capture('project_filter_changed', {
-        surface: 'work',
-        tag: tag || null,
-        result_count,
-      });
+  group?.addEventListener('valuechange', (event) => {
+    const [value] = event.detail.value;
+    // deselectable="false" doesn't stop api.setValue([]), so an empty value means All.
+    if (value == null) {
+      event.preventDefault();
+      const source = event.detail.source;
+      queueMicrotask(() => withSource(source, () => group.api.setValue([toggles[0].value])));
+      return;
+    }
+    const next = toggles.find((toggle) => toggle.value === value)?.tag ?? '';
+    if (next === tag) return;
+    tag = next;
+    const result_count = update('pushState');
+    window.portfolioAnalytics?.capture('project_filter_changed', {
+      surface: 'work',
+      tag: tag || null,
+      result_count,
     });
+  });
   installTrackedSearch(search, 'work', () => update('replaceState'));
-  reset.addEventListener('click', () => {
-    search.value = '';
+  reset.addEventListener('action', () => {
+    field.value = '';
     tag = '';
+    showTag();
     const result_count = update('pushState');
     window.portfolioAnalytics?.capture('project_filters_reset', {
       surface: 'work',

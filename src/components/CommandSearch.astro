@@ -20,36 +20,47 @@ const entries = [
 ];
 ---
 
-<dialog
-  class="site-dialog command-dialog"
-  aria-labelledby="command-search-title"
-  data-command-dialog
->
-  <div class="dialog-heading">
-    <h2 id="command-search-title">Search the portfolio</h2>
-    <button class="icon-button" type="button" aria-label="Close search" data-dialog-close>
-      <Icon name="close" />
-    </button>
-  </div>
-  <label class="search-field">
-    <Icon name="search" />
-    <span class="sr-only">Search pages and projects</span>
-    <input
-      data-command-search
-      data-analytics-private
-      type="search"
-      placeholder="Search pages and projects"
-      autocomplete="off"
-    />
-  </label>
-  <p class="command-empty" role="status" data-command-empty hidden>
-    No matching pages or projects.
-  </p>
-  <ul class="command-results">
-    {entries.map((entry) => (
-      <li data-command-entry={entry.keywords}>
-        <a href={entry.href}>{entry.label}</a>
-      </li>
-    ))}
-  </ul>
-</dialog>
+<ui-dialog id="command-search" data-command-dialog>
+  <ui-dialog-backdrop class="dialog-backdrop" hidden></ui-dialog-backdrop>
+  <ui-dialog-content
+    class="site-dialog command-dialog"
+    initial-focus="[data-command-search]"
+    hidden
+  >
+    <div class="dialog-heading">
+      <ui-dialog-title as-child>
+        <h2>Search the portfolio</h2>
+      </ui-dialog-title>
+      <ui-dialog-close>
+        <button class="icon-button" type="button" aria-label="Close search" data-dialog-close>
+          <Icon name="close" />
+        </button>
+      </ui-dialog-close>
+    </div>
+    <ui-field class="search-field">
+      <ui-field-label class="sr-only">Filter pages and projects</ui-field-label>
+      <ui-input-group>
+        <Icon name="search" />
+        <ui-input>
+          <input
+            data-command-search
+            data-analytics-private
+            type="search"
+            placeholder="Search pages and projects"
+            autocomplete="off"
+          />
+        </ui-input>
+      </ui-input-group>
+    </ui-field>
+    <p class="command-empty" role="status" data-command-empty hidden>
+      No matching pages or projects.
+    </p>
+    <ul class="command-results">
+      {entries.map((entry) => (
+        <li data-command-entry={entry.keywords}>
+          <a href={entry.href}>{entry.label}</a>
+        </li>
+      ))}
+    </ul>
+  </ui-dialog-content>
+</ui-dialog>

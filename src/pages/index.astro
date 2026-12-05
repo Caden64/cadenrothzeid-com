@@ -136,51 +136,57 @@ const schema = {
                 {selected.length} {selected.length === 1 ? 'project' : 'projects'}
               </span>
             </div>
-            <label class="search-field" data-filter-controls hidden>
-              <Icon name="search" />
-              <span class="sr-only">Search projects</span>
-              <input
-                id="project-search"
-                data-project-search
-                data-analytics-private
-                type="search"
-                placeholder="Search projects"
-                autocomplete="off"
-              />
-            </label>
+            <ui-field class="search-field" data-filter-controls hidden>
+              <ui-field-label class="sr-only">Search projects</ui-field-label>
+              <ui-input-group>
+                <Icon name="search" />
+                <ui-input>
+                  <input
+                    id="project-search"
+                    data-project-search
+                    data-analytics-private
+                    type="search"
+                    placeholder="Search projects"
+                    autocomplete="off"
+                  />
+                </ui-input>
+              </ui-input-group>
+            </ui-field>
           </div>
           {tags.length > 0 && (
-            <div
+            <ui-toggle-group
               id="tag-filter-bar"
               class="filter-bar"
-              role="group"
               aria-label="Filter projects by tag"
+              default-value="__all__"
+              deselectable="false"
               data-filter-controls
               hidden
             >
-              <button type="button" class="filter-chip" aria-pressed="true" data-filter-tag="">
-                <span>All</span>
-                <span class="filter-chip-count">{selected.length}</span>
-              </button>
-              {tags.map(([tag, count]) => (
-                <button
-                  type="button"
-                  class="filter-chip"
-                  aria-pressed="false"
-                  data-filter-tag={tag}
-                >
-                  <span>{tag}</span>
-                  <span class="filter-chip-count">{count}</span>
+              <ui-toggle value="__all__">
+                <button type="button" class="filter-chip" data-filter-tag="">
+                  <span>All</span>
+                  <span class="filter-chip-count">{selected.length}</span>
                 </button>
+              </ui-toggle>
+              {tags.map(([tag, count]) => (
+                <ui-toggle value={tag}>
+                  <button type="button" class="filter-chip" data-filter-tag={tag}>
+                    <span>{tag}</span>
+                    <span class="filter-chip-count">{count}</span>
+                  </button>
+                </ui-toggle>
               ))}
-            </div>
+            </ui-toggle-group>
           )}
           <div id="projects-status" class="status-panel" hidden>
             <div class="empty-card">
               <h3>No matching projects</h3>
-              <button type="button" class="btn btn-sm" data-reset-filters>
-                Show all projects
-              </button>
+              <ui-button>
+                <button type="button" class="btn btn-sm" data-reset-filters>
+                  Show all projects
+                </button>
+              </ui-button>
             </div>
           </div>
           <div id="projects-grid" class="projects-grid" data-count={selected.length}>

@@ -1,0 +1,391 @@
+import { test, expect } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    window.copiedText = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (text) => window.copiedText.push(text) },
+    });
+  });
+});
+
+async function open(page, url) {
+  await page.goto(url);
+  await page.waitForFunction(() => window.portfolioAgent);
+}
+
+function snapshot(page) {
+  return page.evaluate(() =>
+    window.portfolioAgent
+      .snapshot()
+      .filter((entry) => entry.component !== 'more')
+      .map(({ ref, component, label, actions, open, pressed, value }) => ({
+        ref,
+        component,
+        label,
+        actions,
+        open,
+        pressed,
+        value,
+      })),
+  );
+}
+
+async function expectNamed(page, labels) {
+  const entries = await snapshot(page);
+  for (const entry of entries)
+    expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy();
+  const names = entries.map((entry) => entry.label);
+  for (const label of labels) expect(names, `${label} is missing`).toContain(label);
+  return entries;
+}
+
+async function act(page, ...steps) {
+  const result = await page.evaluate(
+    (steps) =>
+      window.portfolioAgent
+        .act({ steps })
+        .then((result) => ({ ok: result.ok, error: result.error?.message })),
+    steps,
+  );
+  expect(result.ok, result.error).toBe(true);
+}
+
+test('an agent can name and drive every homepage control', async ({ page }) => {
+  await open(page, '/');
+  await expectNamed(page, [
+    'Search portfolio',
+    'Light theme',
+    'Terminal',
+    'Copy email address',
+    'Search projects',
+    'Filter projects by tag',
+  ]);
+
+  await act(page, { ref: 'Light theme', action: 'setPressed', args: [true] });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.getByRole('button', { name: 'Light theme' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  expect(await page.evaluate(() => localStorage.getItem('portfolio-theme'))).toBe('light');
+  await act(page, { ref: 'Light theme', action: 'setPressed', args: [false] });
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme', /./);
+
+  const totalProjects = await page.locator('[data-project-card]').count();
+  await act(page, { ref: 'Filter projects by tag', action: 'setValue', args: [['CTF']] });
+  await expect(page).toHaveURL(/[?&]tag=CTF/);
+  await expect(page.locator('[data-project-card]:visible')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /^CTF(?:\s|$)/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  await page.locator('.search-field svg').first().click();
+  await expect(page.getByRole('searchbox', { name: 'Search projects' })).toBeFocused();
+
+  await act(page, { ref: 'Search projects', action: 'setValue', args: ['no such project'] });
+  await expect(page.locator('[data-project-card]:visible')).toHaveCount(0);
+  await expect(page.locator('#projects-status')).toBeVisible();
+  await act(page, { ref: 'Show all projects', action: 'press' });
+  await expect(page.getByRole('searchbox', { name: 'Search projects' })).toHaveValue('');
+  await expect(page).not.toHaveURL(/tag=/);
+  await expect(page.locator('[data-project-card]:visible')).toHaveCount(totalProjects);
+  await expect(page.getByRole('button', { name: /^All(?:\s|$)/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  await act(page, { ref: 'Copy email address', action: 'press' });
+  const toast = page.getByRole('region', { name: 'Notifications' }).getByRole('listitem');
+  await expect(toast).toHaveText('Email copied to clipboard');
+  expect(await page.evaluate(() => window.copiedText)).toHaveLength(1);
+});
+
+test('an agent can open, use and close the command search', async ({ page }) => {
+  await open(page, '/');
+  await act(page, { ref: 'Search portfolio', action: 'setOpen', args: [true] });
+  const dialog = page.getByRole('dialog', { name: 'Search the portfolio' });
+  await expect(dialog).toBeVisible();
+  const initialLinks = await dialog.getByRole('link').count();
+  const entries = await expectNamed(page, ['Search the portfolio', 'Filter pages and projects']);
+  expect(entries.find((entry) => entry.label === 'Search the portfolio')?.open).toBe(true);
+
+  await act(page, { ref: 'Filter pages and projects', action: 'setValue', args: ['microlab'] });
+  await expect(dialog.getByRole('link')).toHaveText(['HnH Microlab']);
+  await act(page, { ref: 'Filter pages and projects', action: 'setValue', args: ['zzzz'] });
+  await expect(dialog.getByRole('status')).toHaveText('No matching pages or projects.');
+
+  await act(page, { ref: 'Search the portfolio', action: 'setOpen', args: [false] });
+  await expect(dialog).toBeHidden();
+  await act(page, { ref: 'Search portfolio', action: 'setOpen', args: [true] });
+  await expect(dialog.getByRole('link')).toHaveCount(initialLinks);
+  await act(page, { ref: 'Search the portfolio', action: 'press', args: ['Close search'] });
+  await expect(dialog).toBeHidden();
+});
+
+test('an agent can run a terminal command', async ({ page }) => {
+  await open(page, '/');
+  const totalProjects = await page.locator('[data-project-card]').count();
+  await act(page, { ref: 'Terminal', action: 'setOpen', args: [true] });
+  const dialog = page.getByRole('dialog', { name: 'Portfolio terminal' });
+  await expect(dialog).toContainText('Show commands');
+  await expectNamed(page, ['Portfolio terminal', 'Terminal command', 'Run']);
+
+  await act(
+    page,
+    { ref: 'Terminal command', action: 'setValue', args: ['ls projects'] },
+    { ref: 'Run', action: 'press' },
+  );
+  await expect(dialog.locator('[data-terminal-output]').getByRole('link')).toHaveCount(
+    totalProjects,
+  );
+  await expect(dialog.getByRole('textbox', { name: 'Terminal command' })).toHaveValue('');
+  await act(
+    page,
+    { ref: 'Terminal command', action: 'setValue', args: ['cat stack'] },
+    { ref: 'Run', action: 'press' },
+  );
+  await expect(dialog.locator('[data-terminal-output]')).toContainText('Rust');
+
+  await act(page, { ref: 'Portfolio terminal', action: 'press', args: ['Close terminal'] });
+  await expect(dialog).toBeHidden();
+});
+
+test('an agent can copy a project link', async ({ page }) => {
+  await open(page, '/');
+  const href = await page.locator('a[href^="/projects/"]').first().getAttribute('href');
+  await open(page, href);
+  await expectNamed(page, ['Search portfolio', 'Light theme', 'Terminal', 'Copy link']);
+  await act(page, { ref: 'Copy link', action: 'press' });
+  await expect(page.getByRole('region', { name: 'Notifications' })).toContainText(
+    'Project link copied to clipboard',
+  );
+  expect(await page.evaluate(() => window.copiedText)).toEqual([expect.stringContaining(href)]);
+});
+
+test('an agent can opt out of analytics on the production host', async ({ page, baseURL }) => {
+  // analytics.js only reveals the opt-out on the production hostname, so serve it from preview.
+  await page.route(/^https:\/\/[^/]*posthog\.com\//, (route) => route.abort());
+  await page.route('https://caden.rothzeid.com/**', async (route) => {
+    const { pathname } = new URL(route.request().url());
+    const response = await route.fetch({ url: new URL(pathname, baseURL).href });
+    await route.fulfill({ response });
+  });
+  await open(page, 'https://caden.rothzeid.com/privacy');
+  await expectNamed(page, ['Search portfolio', 'Light theme', 'Terminal', 'Opt out of analytics']);
+  await act(page, { ref: 'Opt out of analytics', action: 'setPressed', args: [true] });
+  const optOut = page.getByRole('button', { name: 'Opt out of analytics' });
+  await expect(optOut).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => localStorage.getItem('portfolio-analytics-opt-out'))).toBe('1');
+  await page.reload();
+  await page.waitForFunction(() => window.portfolioAgent);
+  await expect(optOut).toHaveAttribute('aria-pressed', 'true');
+  await optOut.click();
+  await expect(optOut).toHaveAttribute('aria-pressed', 'false');
+  expect(
+    await page.evaluate(() =>
+      document.querySelector('[data-analytics-opt-out]').parentElement.hasAttribute('pressed'),
+    ),
+  ).toBe(false);
+  expect(await page.evaluate(() => localStorage.getItem('portfolio-analytics-opt-out'))).toBe(null);
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: 'portfolio-analytics-opt-out', newValue: '1' }),
+    );
+  });
+  await expect(optOut).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('dialogs are centered, toasts stay clear, and the reading bar follows scroll', async ({
+  page,
+}) => {
+  await open(page, '/');
+  await page.getByRole('button', { name: 'Search portfolio' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Search the portfolio' });
+  await expect(dialog).toBeVisible();
+  const viewport = page.viewportSize();
+  const box = await dialog.boundingBox();
+  expect(box.x).toBeGreaterThan(0);
+  expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThan(2);
+  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+  const backdrop = await page.locator('#command-search .dialog-backdrop').boundingBox();
+  expect(backdrop).toMatchObject({ x: 0, y: 0, width: viewport.width, height: viewport.height });
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  await page.getByRole('button', { name: 'Copy email address' }).click();
+  const toast = page.getByRole('region', { name: 'Notifications' }).getByRole('listitem');
+  await expect(toast).toBeVisible();
+  const toastBox = await toast.boundingBox();
+  expect(toastBox.x).toBeGreaterThanOrEqual(0);
+  expect(toastBox.x + toastBox.width).toBeLessThanOrEqual(viewport.width);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    viewport.width,
+  );
+  await expect(page.locator('#live-toast')).toHaveCSS('pointer-events', 'none');
+  await expect(toast).toBeHidden({ timeout: 5000 });
+
+  const href = await page.locator('a[href^="/projects/"]').first().getAttribute('href');
+  await open(page, href);
+  const indicator = page.locator('[data-reading-progress] [data-slot="progress-indicator"]');
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight / 2));
+  await expect.poll(async () => (await indicator.boundingBox())?.width ?? 0).toBeGreaterThan(0);
+});
+
+test('WebMCP registers ui-sdk and portfolio content tools without throwing when absent', async ({
+  page,
+  baseURL,
+}) => {
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+
+  await open(page, '/');
+  expect(await page.evaluate(() => 'modelContext' in document)).toBe(false);
+  expect(pageErrors).toEqual([]);
+
+  await page.addInitScript(() => {
+    const registered = [];
+    window.webMcpTools = registered;
+    Object.defineProperty(document, 'modelContext', {
+      configurable: true,
+      writable: true,
+      value: {
+        // ui-sdk chains .catch() on registerTool(), so the stub returns a Promise.
+        registerTool(tool, options) {
+          registered.push({ tool, options });
+          return Promise.resolve();
+        },
+      },
+    });
+  });
+
+  await open(page, '/');
+  expect(pageErrors).toEqual([]);
+
+  const metadata = await page.evaluate(() =>
+    window.webMcpTools.map(({ tool, options }) => ({
+      name: tool.name,
+      description: tool.description,
+      inputSchema: tool.inputSchema,
+      annotations: tool.annotations,
+      hasExecute: typeof tool.execute === 'function',
+      hasAbortSignal: options?.signal instanceof AbortSignal,
+    })),
+  );
+
+  const names = metadata.map((entry) => entry.name);
+  expect(new Set(names).size).toBe(names.length);
+  expect(names).toEqual(
+    expect.arrayContaining([
+      'snapshot',
+      'query',
+      'act',
+      'get_profile',
+      'list_projects',
+      'get_project',
+    ]),
+  );
+
+  for (const entry of metadata) {
+    expect(entry.description, `${entry.name} needs a description`).toBeTruthy();
+    expect(entry.inputSchema?.type, `${entry.name} needs an object inputSchema`).toBe('object');
+    expect(entry.inputSchema?.properties, `${entry.name} needs schema properties`).toEqual(
+      expect.any(Object),
+    );
+    expect(entry.hasExecute, `${entry.name} needs execute()`).toBe(true);
+    expect(entry.hasAbortSignal, `${entry.name} should pass an AbortSignal`).toBe(true);
+  }
+
+  for (const name of ['get_profile', 'list_projects', 'get_project']) {
+    const entry = metadata.find((item) => item.name === name);
+    expect(entry?.annotations?.readOnlyHint, `${name} should be read-only`).toBe(true);
+  }
+
+  const getProjectSchema = metadata.find((item) => item.name === 'get_project')?.inputSchema;
+  expect(getProjectSchema?.required).toEqual(['slug']);
+  expect(getProjectSchema?.properties?.slug?.type).toBe('string');
+
+  const results = await page.evaluate(async () => {
+    const byName = new Map(window.webMcpTools.map(({ tool }) => [tool.name, tool]));
+    return {
+      snapshot: await byName.get('snapshot').execute({}),
+      profile: await byName.get('get_profile').execute({}),
+      projects: await byName.get('list_projects').execute({}),
+      microlab: await byName.get('get_project').execute({ slug: 'hnh-microlab' }),
+      nixos: await byName.get('get_project').execute({ slug: 'def-con-34-nixos' }),
+      unknown: await byName.get('get_project').execute({ slug: 'does-not-exist' }),
+      missing: await byName.get('get_project').execute({}),
+    };
+  });
+
+  expect(Array.isArray(results.snapshot)).toBe(true);
+  expect(results.snapshot.length).toBeGreaterThan(0);
+
+  expect(results.profile).toMatchObject({
+    name: 'Caden Rothzeid',
+    summary: expect.stringContaining('cybersecurity'),
+    focus: 'Cybersecurity & systems',
+    stack: expect.arrayContaining(['Rust', 'Go', 'Python']),
+    contact: { email: 'caden@caden64.com' },
+    links: {
+      portfolio: expect.stringMatching(/\/$/),
+      github: 'https://github.com/Caden64',
+    },
+  });
+
+  expect(results.projects.projects).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        slug: 'hnh-microlab',
+        title: 'HnH Microlab',
+        summary: expect.stringContaining('Firecracker'),
+        url: expect.stringMatching(/\/projects\/hnh-microlab$/),
+      }),
+      expect.objectContaining({
+        slug: 'def-con-34-nixos',
+        title: 'DEF CON 34 NixOS',
+        summary: expect.stringContaining('NixOS'),
+        url: expect.stringMatching(/\/projects\/def-con-34-nixos$/),
+      }),
+    ]),
+  );
+
+  expect(results.microlab).toMatchObject({
+    slug: 'hnh-microlab',
+    title: 'HnH Microlab',
+    summary: expect.stringContaining('Firecracker'),
+    url: expect.stringMatching(/\/projects\/hnh-microlab$/),
+    repoUrl: 'https://github.com/Caden64/microlab-ansible',
+    tags: expect.arrayContaining(['Firecracker', 'CTF']),
+    star: {
+      situation: expect.any(String),
+      task: expect.any(String),
+      action: expect.any(String),
+      result: expect.any(String),
+    },
+    details: expect.stringContaining('Hackers and Hops'),
+  });
+
+  expect(results.nixos).toMatchObject({
+    slug: 'def-con-34-nixos',
+    title: 'DEF CON 34 NixOS',
+    url: expect.stringMatching(/\/projects\/def-con-34-nixos$/),
+    details: expect.stringContaining('NixOS'),
+  });
+
+  expect(results.unknown).toEqual({
+    error: expect.stringMatching(/does-not-exist.*hnh-microlab/),
+  });
+  expect(results.missing).toEqual({
+    error: expect.stringContaining('slug is required'),
+  });
+
+  await open(page, '/projects/hnh-microlab');
+  expect(pageErrors).toEqual([]);
+  const nestedProfile = await page.evaluate(() => {
+    const tool = window.webMcpTools.find(({ tool }) => tool.name === 'get_profile')?.tool;
+    return tool.execute({});
+  });
+  expect(nestedProfile.links.portfolio).toBe(new URL('/', baseURL).href);
+});

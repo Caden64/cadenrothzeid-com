@@ -54,17 +54,19 @@ const count = links.length + Number(Boolean(email));
         <div class="channel-top">
           <span class="tile-label">Contact</span>
           <div class="channel-actions">
-            <button
-              type="button"
-              class="copy-pill"
-              aria-label="Copy email address"
-              data-copy-email={email}
-              hidden
-            >
-              <Icon name="copy" class="copy-icon" />
-              <Icon name="check" class="copy-check" />
-              <span data-copy-label>Copy</span>
-            </button>
+            <ui-button>
+              <button
+                type="button"
+                class="copy-pill"
+                aria-label="Copy email address"
+                data-copy-email={email}
+                hidden
+              >
+                <Icon name="copy" class="copy-icon" />
+                <Icon name="check" class="copy-check" />
+                <span data-copy-label>Copy</span>
+              </button>
+            </ui-button>
             <Icon name="external" class="channel-arrow" />
           </div>
         </div>

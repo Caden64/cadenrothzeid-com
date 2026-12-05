@@ -154,15 +154,17 @@ const schema = project.draft
             </ExternalLink>
           )}
           {!project.draft && (
-            <button
-              class="btn"
-              type="button"
-              data-share-url={url}
-              data-share-slug={project.slug}
-              hidden
-            >
-              <Icon name="copy" /> Copy link
-            </button>
+            <ui-button>
+              <button
+                class="btn"
+                type="button"
+                data-share-url={url}
+                data-share-slug={project.slug}
+                hidden
+              >
+                <Icon name="copy" /> Copy link
+              </button>
+            </ui-button>
           )}
         </div>
       </header>

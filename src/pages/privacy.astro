@@ -26,9 +26,11 @@ const { profile } = await getSiteContent();
         You can opt out on this device. Your browser stores that preference locally, along with your
         theme choice.
       </p>
-      <button class="btn" type="button" data-analytics-opt-out aria-pressed="false" hidden>
-        Opt out of analytics
-      </button>
+      <ui-toggle>
+        <button class="btn" type="button" data-analytics-opt-out aria-pressed="false" hidden>
+          Opt out of analytics
+        </button>
+      </ui-toggle>
       {profile.email && (
         <p>
           For questions, <a href={`mailto:${profile.email}`}>email {profile.name}</a>.

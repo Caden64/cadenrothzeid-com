@@ -108,9 +108,26 @@
     document.head.appendChild(script);
   }
 
+  function toggleOf(button) {
+    const parent = button.parentElement;
+    return parent?.localName === 'ui-toggle' ? parent : null;
+  }
+
+  function showPreference(button) {
+    const toggle = toggleOf(button);
+    if (toggle?.api) {
+      toggle.pressed = optedOut;
+      return;
+    }
+    button.setAttribute('aria-pressed', String(optedOut));
+    if (!toggle) return;
+    if (optedOut) toggle.setAttribute('default-pressed', '');
+    else toggle.removeAttribute('default-pressed');
+  }
+
   function updatePreference(value) {
     optedOut = value;
-    for (const button of buttons) button.setAttribute('aria-pressed', String(optedOut));
+    for (const button of buttons) showPreference(button);
     try {
       if (optedOut) {
         stopLoading();
@@ -125,20 +142,27 @@
     }
   }
 
+  function choosePreference(value) {
+    if (value === optedOut) return;
+    try {
+      if (value) window.localStorage.setItem(preferenceKey, '1');
+      else window.localStorage.removeItem(preferenceKey);
+    } catch {
+      // The action still applies in this tab.
+    }
+    updatePreference(value);
+  }
+
   for (const button of buttons) {
+    const toggle = toggleOf(button);
     button.hidden = false;
     button.classList.add('ph-no-capture');
-    button.setAttribute('aria-pressed', String(optedOut));
+    showPreference(button);
+    // An upgraded <ui-toggle> reports clicks and agent changes alike through pressedchange.
     button.addEventListener('click', () => {
-      const value = !optedOut;
-      try {
-        if (value) window.localStorage.setItem(preferenceKey, '1');
-        else window.localStorage.removeItem(preferenceKey);
-      } catch {
-        // The action still applies in this tab.
-      }
-      updatePreference(value);
+      if (!toggle?.api) choosePreference(!optedOut);
     });
+    toggle?.addEventListener('pressedchange', (event) => choosePreference(event.detail.value));
   }
   window.addEventListener('storage', (event) => {
     if (event.key === preferenceKey && optedOut !== (event.newValue === '1'))

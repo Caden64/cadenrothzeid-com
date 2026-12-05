@@ -59,6 +59,8 @@ const jsonLd = schema && JSON.stringify(schema).replace(/</g, '\\u003c');
     <title>{title}</title>
     <meta name="description" content={description} />
     <meta name="theme-color" content="#101114" />
+    <!-- Without a nonce, ui-sdk adopts constructed style sheets, which style-src 'self' allows. -->
+    <meta property="csp-nonce" />
     {noindex && <meta name="robots" content="noindex, nofollow" />}
     {url && <link rel="canonical" href={url} />}
     <meta property="og:type" content={kind} />
@@ -136,32 +138,43 @@ const jsonLd = schema && JSON.stringify(schema).replace(/</g, '\\u003c');
         </a>
         <nav class="site-nav" aria-label="Primary">
           <slot name="nav" />
-          <button
-            class="icon-button"
-            type="button"
-            aria-label="Search portfolio"
-            aria-haspopup="dialog"
-            data-command-open
-            hidden
-          >
-            <Icon name="search" />
-          </button>
-          <button
-            class="icon-button"
-            type="button"
-            aria-label="Light theme"
-            aria-pressed="false"
-            data-theme-toggle
-            hidden
-          >
-            <Icon name="theme" />
-          </button>
+          <ui-dialog-trigger for="command-search">
+            <button
+              class="icon-button"
+              type="button"
+              aria-label="Search portfolio"
+              aria-haspopup="dialog"
+              data-command-open
+              hidden
+            >
+              <Icon name="search" />
+            </button>
+          </ui-dialog-trigger>
+          <ui-toggle>
+            <button
+              class="icon-button"
+              type="button"
+              aria-label="Light theme"
+              data-theme-toggle
+              hidden
+            >
+              <Icon name="theme" />
+            </button>
+          </ui-toggle>
         </nav>
       </div>
       {progress && (
-        <div class="reading-progress" aria-hidden="true" hidden data-reading-progress>
-          <span></span>
-        </div>
+        <ui-progress
+          class="reading-progress"
+          value="0"
+          aria-hidden="true"
+          hidden
+          data-reading-progress
+        >
+          <ui-progress-track>
+            <ui-progress-indicator></ui-progress-indicator>
+          </ui-progress-track>
+        </ui-progress>
       )}
     </header>
     <slot />
@@ -169,9 +182,17 @@ const jsonLd = schema && JSON.stringify(schema).replace(/</g, '\\u003c');
       <div class="container footer-inner">
         <span class="footer-brand">{profile.name}</span>
         <div class="footer-links">
-          <button class="footer-top" type="button" aria-haspopup="dialog" data-terminal-open hidden>
-            Terminal
-          </button>
+          <ui-dialog-trigger for="portfolio-terminal">
+            <button
+              class="footer-top"
+              type="button"
+              aria-haspopup="dialog"
+              data-terminal-open
+              hidden
+            >
+              Terminal
+            </button>
+          </ui-dialog-trigger>
           <a class="footer-top" href="/privacy">
             Privacy
           </a>
@@ -190,7 +211,13 @@ const jsonLd = schema && JSON.stringify(schema).replace(/</g, '\\u003c');
       contact={Boolean(profile.email || profile.github || profile.linkedin || profile.resume)}
     />
     <PortfolioTerminal profile={profile} projects={publicProjects} />
-    <div id="live-toast" class="toast" role="status" aria-atomic="true"></div>
+    <ui-toast-region id="live-toast" class="toast">
+      <template>
+        <ui-toast>
+          <ui-toast-title></ui-toast-title>
+        </ui-toast>
+      </template>
+    </ui-toast-region>
     <script src="../scripts/site.js"></script>
     <script src="../scripts/pointer.js"></script>
   </body>

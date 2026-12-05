@@ -354,6 +354,7 @@ test(
             await page.getByRole('button', { name: 'Search portfolio' }).click();
             await fits(page, '.command-dialog, .command-results a');
             await page.keyboard.press('Escape');
+            await expect(page.getByRole('dialog', { name: 'Search the portfolio' })).toBeHidden();
             await page.getByRole('button', { name: 'Terminal', exact: true }).click();
             const dialog = page.getByRole('dialog', { name: 'Portfolio terminal' });
             const input = dialog.getByRole('textbox', { name: 'Terminal command' });
@@ -446,6 +447,57 @@ test(
             }
           },
         ),
+
+        subtest('lets an agent discover, open, step through and close the gallery', async () => {
+          const context = await fixtureContext(browser, output);
+          try {
+            const page = await context.newPage();
+            await page.goto(`${origin}/projects/first-project`);
+            await page.waitForFunction(() => window.portfolioAgent);
+            const snapshot = () =>
+              page.evaluate(() =>
+                window.portfolioAgent
+                  .snapshot()
+                  .filter((entry) => entry.component !== 'more')
+                  .map(({ ref, component, label }) => ({ ref, component, label })),
+              );
+            const act = async (...steps) => {
+              const result = await page.evaluate(
+                (steps) =>
+                  window.portfolioAgent
+                    .act({ steps })
+                    .then((result) => ({ ok: result.ok, error: result.error?.message })),
+                steps,
+              );
+              expect(result.ok, result.error).toBe(true);
+            };
+            const unnamed = async () => (await snapshot()).filter((entry) => !entry.label);
+            expect(await unnamed(), 'Unnamed agent components').toEqual([]);
+            expect((await snapshot()).map((entry) => entry.label)).toEqual(
+              expect.arrayContaining(['Copy link', 'Open gallery']),
+            );
+            await expect(page.locator('[data-gallery-full-image] img')).toHaveCount(0);
+
+            await act({ ref: 'Open gallery', action: 'setOpen', args: [true] });
+            const galleryName = `${longTitle} gallery`;
+            const gallery = page.getByRole('dialog', { name: galleryName });
+            const status = gallery.getByRole('status');
+            await expect(status).toHaveText('Image 1 of 2. First picture');
+            expect(await unnamed(), 'Unnamed agent components').toEqual([]);
+            expect((await snapshot()).map((entry) => entry.label)).toEqual(
+              expect.arrayContaining([galleryName, 'Next image', 'Previous image']),
+            );
+            await act({ ref: 'Next image', action: 'press' });
+            await expect(status).toHaveText('Image 2 of 2. Second picture');
+            await expect(gallery.getByRole('img')).toHaveAttribute('alt', 'Second picture');
+            await act({ ref: 'Previous image', action: 'press' });
+            await expect(status).toHaveText('Image 1 of 2. First picture');
+            await act({ ref: galleryName, action: 'press', args: ['Close gallery'] });
+            await expect(gallery).toBeHidden();
+          } finally {
+            await context.close();
+          }
+        }),
 
         subtest('keeps gallery focus when an arrow key removes the image fallback', async () => {
           const context = await fixtureContext(browser, output);

@@ -93,6 +93,10 @@ export function projectHref(slug) {
   return `/projects/${encodeURIComponent(slug)}`;
 }
 
+export function projectMarkdownHref(slug) {
+  return `/projects/${encodeURIComponent(slug)}.md`;
+}
+
 function sourceProjects(raw) {
   return Array.isArray(raw) ? raw : isRecord(raw) ? raw.projects : undefined;
 }

@@ -1,1 +1,0 @@
-function e(e,t,n){let r,i;function a(){clearTimeout(r);let e=i;i=void 0,e&&window.portfolioAnalytics?.capture(`portfolio_search_used`,e)}e.addEventListener(`input`,()=>{let o=n();clearTimeout(r),i={surface:t,query_length:Math.min(e.value.trim().length,256),result_count:o},r=setTimeout(a,350)}),e.addEventListener(`blur`,a),window.addEventListener(`pagehide`,a)}export{e as t};

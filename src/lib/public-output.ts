@@ -13,10 +13,12 @@ export function xml(value: string) {
   );
 }
 
+export { markdownText } from './llms.mjs';
+
 export function plainText(value: string) {
   return new Response(value, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 }
 
-export function markdownText(value: string) {
-  return value.replace(/\s+/g, ' ').replace(/[\\`*_{}\[\]()<>!#]/g, '\\$&');
+export function markdown(value: string) {
+  return new Response(value, { headers: { 'Content-Type': 'text/markdown; charset=utf-8' } });
 }

@@ -14,10 +14,29 @@ function launch({
   storage = new Map(),
   hasScript = true,
   capture,
+  withToggle = false,
 } = {}) {
   const scripts = [];
   const events = [];
+  const toggle = withToggle
+    ? {
+        localName: 'ui-toggle',
+        attributes: new Map(),
+        listeners: {},
+        pressed: false,
+        setAttribute(name, value) {
+          this.attributes.set(name, value);
+        },
+        removeAttribute(name) {
+          this.attributes.delete(name);
+        },
+        addEventListener(name, action) {
+          this.listeners[name] = action;
+        },
+      }
+    : null;
   const button = {
+    parentElement: toggle,
     classList: { add() {} },
     hidden: true,
     setAttribute(name, value) {
@@ -76,7 +95,7 @@ function launch({
     },
     clearTimeout: () => {},
   });
-  return { window, scripts, events, calls, button, storage };
+  return { window, scripts, events, calls, button, toggle, storage };
 }
 
 test('analytics ignores preview hosts, missing configuration, and browser privacy signals', () => {
@@ -151,4 +170,26 @@ test('analytics SDK failures do not interrupt the site interaction', () => {
   window.portfolioAnalytics.capture('queued');
   assert.doesNotThrow(() => scripts[0].onload());
   assert.doesNotThrow(() => window.portfolioAnalytics.capture('ready'));
+});
+
+test('analytics syncs ui-toggle before and after upgrade and across storage events', () => {
+  const storage = new Map([[preferenceKey, '1']]);
+  const { window, scripts, calls, button, toggle } = launch({ storage, withToggle: true });
+  assert.equal(toggle.attributes.get('default-pressed'), '');
+  assert.equal(toggle.attributes.has('pressed'), false);
+  assert.equal(button['aria-pressed'], 'true');
+
+  toggle.api = {};
+  button.click();
+  assert.equal(storage.get(preferenceKey), '1');
+
+  toggle.listeners.pressedchange({ detail: { value: false } });
+  assert.equal(storage.has(preferenceKey), false);
+  assert.equal(toggle.pressed, false);
+  scripts[0].onload();
+  assert.equal(calls.at(-1), 'opted in');
+
+  window.storage({ key: preferenceKey, newValue: '1' });
+  assert.equal(toggle.pressed, true);
+  assert.equal(calls.at(-1), 'opted out');
 });

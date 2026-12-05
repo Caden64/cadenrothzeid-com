@@ -55,20 +55,26 @@ export async function checkContent(directory, publicDirectory) {
     'sitemap.xml',
     'rss.xml',
     'llms.txt',
+    'llms-full.txt',
     '.well-known/security.txt',
   ]) {
     if (!files.has(path)) throw new Error(`Expected ${path} in the static build.`);
   }
-  const [rawProjects, rawProfile] = await Promise.all([
+  const [rawProjects, rawProfile, llmsText] = await Promise.all([
     loadJson(directory, 'projects.json'),
     loadJson(directory, 'profile.json'),
+    readFile(join(directory, 'llms.txt'), 'utf8'),
   ]);
   const projects = normalizeProjects(rawProjects);
   const profile = normalizeProfile(rawProfile);
   if (profile.resume?.startsWith('/')) checkLink(files, profile.resume, 'profile.json');
+  for (const match of llmsText.matchAll(/\[[^\]]+\]\(([^)\s]+)\)/g)) {
+    checkLink(files, match[1], '/llms.txt');
+  }
   for (const project of projects) {
     if (project.draft) throw new Error(`Unexpected draft in projects.json: ${project.slug}`);
     checkLink(files, `/projects/${project.slug}`, 'projects.json');
+    checkLink(files, `/projects/${project.slug}.md`, 'projects.json');
     for (const img of [project.image, ...project.gallery.map((item) => item.image)]) {
       if (img?.startsWith('/')) checkLink(files, img, 'projects.json');
     }

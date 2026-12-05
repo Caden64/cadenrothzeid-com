@@ -183,6 +183,34 @@ async function checkDevelopmentPreview(dev) {
       signal: AbortSignal.timeout(devRequestTimeoutMs),
     });
     assert.doesNotMatch(await catalog.text(), new RegExp(draftSlug));
+    const publishedMarkdown = await fetch(`${origin}/projects/${publishedSlug}.md`, {
+      signal: AbortSignal.timeout(devRequestTimeoutMs),
+    });
+    assert.equal(publishedMarkdown.status, 200);
+    assert.equal(publishedMarkdown.headers.get('content-type'), 'text/markdown; charset=utf-8');
+    const publishedMarkdownBody = await publishedMarkdown.text();
+    assert.match(publishedMarkdownBody, /^# Fixture published\n/);
+    assert.ok(publishedMarkdownBody.includes('## Fixture heading'));
+    const draftMarkdown = await fetch(`${origin}/projects/${draftSlug}.md`, {
+      signal: AbortSignal.timeout(devRequestTimeoutMs),
+    });
+    assert.equal(draftMarkdown.status, 404);
+    const llms = await fetch(`${origin}/llms.txt`, {
+      signal: AbortSignal.timeout(devRequestTimeoutMs),
+    });
+    assert.equal(llms.status, 200);
+    assert.equal(llms.headers.get('content-type'), 'text/plain; charset=utf-8');
+    const llmsBody = await llms.text();
+    assert.ok(llmsBody.includes(`https://caden.rothzeid.com/projects/${publishedSlug}.md`));
+    assert.doesNotMatch(llmsBody, new RegExp(draftSlug));
+    const llmsFull = await fetch(`${origin}/llms-full.txt`, {
+      signal: AbortSignal.timeout(devRequestTimeoutMs),
+    });
+    assert.equal(llmsFull.status, 200);
+    assert.equal(llmsFull.headers.get('content-type'), 'text/plain; charset=utf-8');
+    const llmsFullBody = await llmsFull.text();
+    assert.ok(llmsFullBody.includes('# Fixture published'));
+    assert.doesNotMatch(llmsFullBody, new RegExp(draftSlug));
   } finally {
     clearTimeout(timeout);
     server.kill();
@@ -437,6 +465,27 @@ const example = 'Highlighted code';
     security,
     /^Canonical: https:\/\/caden\.rothzeid\.com\/\.well-known\/security\.txt$/m,
   );
+  const llms = await readFile(join(output, 'llms.txt'), 'utf8');
+  assert.ok(llms.includes('https://caden.rothzeid.com/projects/hnh-microlab.md'));
+  assert.ok(llms.includes('HTML: https://caden.rothzeid.com/projects/hnh-microlab'));
+  assert.ok(llms.includes('https://caden.rothzeid.com/projects.json'));
+  assert.ok(llms.includes('https://caden.rothzeid.com/rss.xml'));
+  assert.ok(llms.includes('https://caden.rothzeid.com/sitemap.xml'));
+  assert.ok(llms.includes('https://caden.rothzeid.com/llms-full.txt'));
+  assert.ok(llms.includes('https://github.com/Caden64'));
+  assert.ok(llms.includes('mailto:caden@caden64.com'));
+  const hnhMarkdown = await readFile(join(output, 'projects', 'hnh-microlab.md'), 'utf8');
+  assert.match(hnhMarkdown, /^# HnH Microlab\n/);
+  assert.ok(hnhMarkdown.includes('## STAR Summary'));
+  assert.ok(hnhMarkdown.includes('one Firecracker microVM per team per challenge'));
+  const publishedMarkdown = await readFile(join(output, 'projects', `${publishedSlug}.md`), 'utf8');
+  assert.match(publishedMarkdown, /^# Fixture published\n/);
+  assert.ok(publishedMarkdown.includes('- Published: 2025-01-01'));
+  assert.ok(publishedMarkdown.includes('## Fixture heading'));
+  const llmsFull = await readFile(join(output, 'llms-full.txt'), 'utf8');
+  assert.ok(llmsFull.includes('# HnH Microlab'));
+  assert.ok(llmsFull.includes('# DEF CON 34 NixOS'));
+  assert.ok(llmsFull.includes('# Fixture published'));
 
   const entries = await readdir(output, { withFileTypes: true, recursive: true });
   const privateMarkers = [draftSlug, draftAlias, draftArtwork, draftReferenceArtwork];
