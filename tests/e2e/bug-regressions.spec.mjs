@@ -125,3 +125,95 @@ test(
     );
   },
 );
+
+test(
+  'every dithered block shares one dot grid and repeats the cursor halo',
+  desktopOnly,
+  async ({ page }) => {
+    // The halo used to light only tiles and project cards; other opaque dithered blocks hid it,
+    // and each block's resting dots started at its own corner, off the halo's grid.
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/');
+    const frames = () =>
+      page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      );
+    // Where the first dot of a layer's pattern lands on the document, mod 8.
+    const gridOf = (node, pseudo) => {
+      const bounds = node.getBoundingClientRect();
+      const [x, y] = getComputedStyle(node, pseudo)
+        .backgroundPosition.split(' ')
+        .map((value) => Number.parseFloat(value) || 0);
+      const mod8 = (value) => Math.round(((value % 8) + 8) % 8) % 8;
+      return [
+        mod8(bounds.left + node.clientLeft + scrollX + x),
+        mod8(bounds.top + node.clientTop + scrollY + y),
+      ];
+    };
+
+    await frames();
+    const resting = await page.evaluate(
+      ([source]) => {
+        const gridOf = new Function(`return ${source}`)();
+        const blocks = document.querySelectorAll(
+          '.tile, .project-card, .site-header, .btn, .tag-chip, .stack-list :is(a, span), .role-pill, .count-pill, .copy-pill',
+        );
+        return [...blocks]
+          .filter((node) => node.getClientRects().length)
+          .map((node) => gridOf(node).join(','));
+      },
+      [gridOf.toString()],
+    );
+    expect(resting.length).toBeGreaterThan(5);
+    expect(new Set(resting)).toEqual(new Set(['0,0']));
+
+    const measure = (element, pseudo) =>
+      element.evaluate(
+        async (node, [pseudo, source]) => {
+          await new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          );
+          const gridOf = new Function(`return ${source}`)();
+          const layer = getComputedStyle(node, pseudo);
+          return {
+            halo: node.hasAttribute('data-pointer-halo'),
+            opacity: layer.opacity,
+            // The layer must receive the cursor position, not its parked -300px default.
+            centred: !layer.maskImage.includes('-300px'),
+            // Hover lifts move a block, so compare against its own resting dots.
+            sameGrid: gridOf(node, pseudo).join() === gridOf(node).join(),
+          };
+        },
+        [pseudo, gridOf.toString()],
+      );
+
+    const viewport = page.viewportSize();
+    for (const [selector, pseudo] of [
+      ['.tile', '::before'],
+      ['.site-header', '::before'],
+      ['.stack-list :is(a, span)', '::after'],
+      ['.btn:visible', '::before'],
+      ['.search-field:visible', '::before'],
+    ]) {
+      const element = page.locator(selector).first();
+      if (!(await element.isVisible())) continue;
+      await element.scrollIntoViewIfNeeded();
+      // Scrolling resets the halo, so let its scroll event pass before moving.
+      await frames();
+      const box = await element.boundingBox();
+      await page.mouse.move(box.x + box.width / 2 + 3, box.y + box.height / 2 + 3);
+      await expect
+        .poll(() => measure(element, pseudo), { message: selector })
+        .toEqual({ halo: true, opacity: '1', centred: true, sameGrid: true });
+
+      // The far viewport corner is well outside the 180px reach.
+      const x = box.x + box.width / 2 < viewport.width / 2 ? viewport.width - 1 : 0;
+      const y = box.y + box.height / 2 < viewport.height / 2 ? viewport.height - 1 : 0;
+      const dx = Math.max(box.x - x, 0, x - box.x - box.width);
+      const dy = Math.max(box.y - y, 0, y - box.y - box.height);
+      if (Math.hypot(dx, dy) < 200) continue;
+      await page.mouse.move(x, y);
+      await expect.poll(async () => (await measure(element, pseudo)).halo).toBe(false);
+    }
+  },
+);

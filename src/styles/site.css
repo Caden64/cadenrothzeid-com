@@ -1304,6 +1304,7 @@ body::before {
   pointer-events: none;
   opacity: 0;
   background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%23f472b6%27 fill-opacity=%27.3%27/%3E%3C/svg%3E');
+  background-position: var(--scroll-grid-x, 0px) var(--scroll-grid-y, 0px);
   mask-image: radial-gradient(
     180px at var(--mouse-x, -300px) var(--mouse-y, -300px),
     #000,
@@ -1312,7 +1313,34 @@ body::before {
 }
 /* Opaque blocks cover body::before, so each repeats the halo above its own
    background and below its copy. pointer.js supplies the halo centre in local
-   coordinates and a grid offset that keeps the dots on the viewport's 8px grid. */
+   coordinates. Every dither pattern, resting or halo, shares one 8px grid
+   anchored to the document: pointer.js gives each dithered block the offset
+   (--dither-x/y) from its padding box to that grid, so the dots of nested
+   blocks, and of a halo seen through a tinted fill, land on the same spots. */
+:is(
+  .tile,
+  .project-card,
+  .site-header,
+  .skip-link,
+  .brand-mark,
+  .nav-link,
+  .nav-pill,
+  .icon-button,
+  .tag-chip,
+  .stack-list :is(a, span),
+  .count-pill,
+  .role-pill,
+  .filter-chip,
+  .btn,
+  .card-open-btn,
+  .card-ext-link,
+  .copy-pill,
+  .search-field,
+  .footer-top,
+  .empty-card
+) {
+  background-position: var(--dither-x, 0px) var(--dither-y, 0px);
+}
 .tile,
 .project-card {
   isolation: isolate;
@@ -1324,8 +1352,8 @@ body::before {
   z-index: -1;
   pointer-events: none;
   opacity: 0;
-  background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%23f472b6%27 fill-opacity=%27.12%27/%3E%3C/svg%3E');
-  background-position: var(--halo-grid-x, 0px) var(--halo-grid-y, 0px);
+  background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%23f472b6%27 fill-opacity=%27.24%27/%3E%3C/svg%3E');
+  background-position: var(--dither-x, 0px) var(--dither-y, 0px);
   mask-image: radial-gradient(
     180px at var(--halo-x, -300px) var(--halo-y, -300px),
     #000,
@@ -1334,6 +1362,87 @@ body::before {
 }
 .tile-linkedin::before {
   background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%231a0a13%27 fill-opacity=%27.05%27/%3E%3C/svg%3E');
+}
+/* Every other dithered block repeats the halo the same way, so the cursor field
+   reaches the header and controls too. The sticky header and fixed skip link
+   already contain their layer. Stack chips use ::before for their dot, so the
+   halo rides ::after. pointer.js skips any block whose fill is see-through at
+   the time (dark-theme soft tints, unhovered nav links), since the halo behind
+   already shows through it and a second layer would double the dots.
+   Left out: .card-open-btn, whose ::after is the card's stretched link and so
+   needs a static button (its fill is a soft tint anyway); .brand-mark and
+   .post-media, whose avatar and cover frame cover any layer beneath them. */
+:is(
+  .nav-link,
+  .nav-pill,
+  .icon-button,
+  .tag-chip,
+  .stack-list :is(a, span),
+  .count-pill,
+  .role-pill,
+  .filter-chip,
+  .btn,
+  .search-field,
+  .footer-top,
+  .empty-card
+) {
+  position: relative;
+}
+:is(
+  .site-header,
+  .skip-link,
+  .nav-link,
+  .nav-pill,
+  .icon-button,
+  .tag-chip,
+  .stack-list :is(a, span),
+  .count-pill,
+  .role-pill,
+  .filter-chip,
+  .btn,
+  .card-ext-link,
+  .copy-pill,
+  .search-field,
+  .footer-top,
+  .empty-card
+) {
+  isolation: isolate;
+}
+:is(
+  .site-header,
+  .skip-link,
+  .nav-link,
+  .nav-pill,
+  .icon-button,
+  .tag-chip,
+  .count-pill,
+  .role-pill,
+  .filter-chip,
+  .btn,
+  .card-ext-link,
+  .copy-pill,
+  .search-field,
+  .footer-top,
+  .empty-card
+)::before,
+.stack-list :is(a, span)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%23f472b6%27 fill-opacity=%27.24%27/%3E%3C/svg%3E');
+  background-position: var(--dither-x, 0px) var(--dither-y, 0px);
+  mask-image: radial-gradient(
+    180px at var(--halo-x, -300px) var(--halo-y, -300px),
+    #000,
+    transparent
+  );
+}
+/* Pink fills take ink dots, as their resting dither does. */
+:is(.skip-link, .nav-pill, .btn-pink)::before {
+  background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%231a0a13%27 fill-opacity=%27.2%27/%3E%3C/svg%3E');
 }
 .pixel-click {
   display: none;
@@ -1984,7 +2093,8 @@ html[data-js] .site-nav .icon-button[hidden] {
     background-image: none !important;
   }
   body::before,
-  :is(.tile, .project-card)::before,
+  [data-pointer-halo]:not(.stack-list :is(a, span))::before,
+  .stack-list :is(a, span)::after,
   .tile-identity::after,
   .pixel-click,
   .reading-progress {
@@ -2042,7 +2152,8 @@ html[data-js] .site-nav .icon-button[hidden] {
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   html[data-pointer-visible] body::before,
-  html[data-pointer-visible] :is(.tile, .project-card)[data-pointer-halo]::before {
+  html[data-pointer-visible] [data-pointer-halo]:not(.stack-list :is(a, span))::before,
+  html[data-pointer-visible] .stack-list [data-pointer-halo]::after {
     opacity: 1;
   }
   :is(.tile, .project-card, .post-media, .empty-card)[data-pointer-active] {
