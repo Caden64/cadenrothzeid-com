@@ -48,6 +48,8 @@ if (operation === "state") {
   const url = `https://pr-${PR_NUMBER}.previews.rothzeid.com`;
   const body = marker + "\n" + (operation === "closed"
     ? "The Cloudflare preview was removed when this pull request closed."
+    : operation === "fork"
+    ? "Pull requests from forks get no Cloudflare preview: CI builds the site and never runs fork code."
     : `[Open the Cloudflare preview](${url}) for commit \`${sha.slice(0, 12)}\`.`);
   const path = `/issues/${PR_NUMBER}/comments`;
   const authors = ["forgejo-actions", "gitea-actions"];
@@ -124,16 +126,16 @@ if [[ $state == closed ]]; then
   else
     echo "The PR changed during deployment. The newer event will update its preview."
   fi
+elif [[ $source == fork ]]; then
+  # portfolio/dist is not committed, and building fork code with deployment secrets is unsafe.
+  preview_api fork "$head"
 else
-  # The base repository provides this ref for same-repository and fork pull requests.
-  # The fetch downloads the PR objects. The limits below apply to extraction and upload.
-  # Same-repository runs already checked out this exact commit. Objects are addressed by
-  # hash, so a present commit is the verified head. Fork runs still fetch it.
-  if ! git cat-file -e "$head^{commit}" 2>/dev/null; then
-    remote_git fetch --quiet --no-tags --depth=1 "$remote" "refs/pull/$PR_NUMBER/head"
-    [[ $(git rev-parse FETCH_HEAD) == "$head" ]] || { echo "Pull request head changed during fetch" >&2; exit 1; }
-  fi
-  tree=$(git rev-parse --verify "$head:portfolio/dist")
+  # The workflow built portfolio/dist from this exact checkout. Record it in a throwaway index
+  # so the deployment and the preview branch use the same Git tree. `git add` fails if the
+  # build is missing.
+  GIT_INDEX_FILE="$scratch/index" git add --force -- portfolio/dist
+  snapshot=$(GIT_INDEX_FILE="$scratch/index" git write-tree)
+  tree=$(git rev-parse --verify "$snapshot:portfolio/dist")
   [[ $(git cat-file -t "$tree") == tree ]]
   # Overlap preview-branch inspection with single-copy tree extraction and Cloudflare deploy.
   deploy_status=0
@@ -152,8 +154,6 @@ else
   if [[ $current == "$initial" ]]; then
     push_pid=""
     if [[ $availability == available ]]; then
-      dist=$(printf '040000 tree %s\tdist\n' "$tree" | git mktree)
-      snapshot=$(printf '040000 tree %s\tportfolio\n' "$dist" | git mktree)
       message=$(printf '%s\n\nSource: %s' "$owner" "$head")
       if [[ -z $old || $(git show -s --format=%B "$old") != "$message" || $(git rev-parse "$old^{tree}") != "$snapshot" ]]; then
         parents=()

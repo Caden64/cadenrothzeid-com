@@ -144,6 +144,15 @@ jobs:
           CI_TASKS: ${{ steps.plan.outputs.tasks }}
         run: bash scripts/ci-validate.sh plan
         shell: bash
+      # portfolio/dist is not committed. Validation builds it whenever a check reads it; when the
+      # signed state let validation skip the build, build the already-validated tree here.
+      - name: Build the site
+        if: (forgejo.event_name == 'push' && steps.plan.outputs.deploy_needed == 'true') || (forgejo.event_name == 'pull_request_target' && steps.pr_state.outputs.current == 'true' && forgejo.event.action != 'closed' && forgejo.event.pull_request.head.repo.id == forgejo.event.pull_request.base.repo.id)
+        run: |
+          if [[ ! -f portfolio/dist/index.html ]]; then
+            npm run build
+          fi
+        shell: bash
       - name: Reconcile the PR preview and its comment
         if: forgejo.event_name == 'pull_request_target' && steps.pr_state.outputs.current == 'true'
         env:

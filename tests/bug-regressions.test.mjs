@@ -19,7 +19,7 @@ import {
   previewDomain,
 } from '../scripts/configure-cloudflare.mjs';
 import { requestJson } from '../scripts/deployment-api.mjs';
-import { htmlElements, validatePath } from '../scripts/deployment-assets.mjs';
+import { validatePath } from '../scripts/deployment-assets.mjs';
 import { deleteLegacyPreview, publishPreview, verifyPreviewUrls } from '../scripts/pr-worker.mjs';
 import wrangler from '../wrangler.json' with { type: 'json' };
 
@@ -979,7 +979,9 @@ case $1 in
       --verify) echo tree-oid ;;
       *) echo "$OLD_TREE" ;;
     esac ;;
-  # The PR head is already present (-e succeeds) and the dist path is a tree (-t).
+  # The built portfolio/dist is staged in a throwaway index and is a tree (-t).
+  add) ;;
+  write-tree) echo snapshot-tree ;;
   cat-file) if [[ $2 == -t ]]; then echo tree; fi ;;
   show)
     case $3 in
@@ -987,7 +989,6 @@ case $1 in
       --format=%ae) echo forgejo-actions@localhost ;;
       --format=%B) printf '%s\\n' "$OLD_MESSAGE" ;;
     esac ;;
-  mktree) cat > /dev/null; echo snapshot-tree ;;
   commit-tree) echo new-commit ;;
   push) log "push \${*: -1}" ;;
   *) echo "unexpected git $*" >&2; exit 98 ;;
@@ -1078,6 +1079,12 @@ test('pr-preview.sh skips stale runs and pushes the preview branch only after a 
         return;
       }
       const ref = `refs/heads/previews/pr-${s.number}`;
+      if (s.liveState === 'open' && s.source === 'fork') {
+        // Fork code is never built, and portfolio/dist is not committed, so forks get no preview.
+        assert.equal(result.status, 0, context);
+        assert.deepEqual(lines, ['state', 'comment fork'], context);
+        return;
+      }
       const branchOurs = s.availability === 'available' && (!s.old || s.oldOwned);
       if (s.liveState === 'closed') {
         assert.equal(lines[worker], `worker delete ${s.number}`, context);
@@ -1159,13 +1166,6 @@ for file in "$@"; do
 done
 printf 'START node %s %s\\n' "$$" "$*" >> "$HARNESS_LOG"
 if [[ $has_heavy == 1 && \${HEAVY_WAIT_TICKS:-0} -gt 0 ]]; then
-  if [[ \${WAIT_FOR_GIT:-0} == 1 ]]; then
-    ticks=0
-    while [[ ! -e "$HARNESS_DIR/git-done" && ! -e "$HARNESS_DIR/post-started" && $ticks -lt 40 ]]; do
-      sleep 0.05
-      ticks=$((ticks + 1))
-    done
-  fi
   ticks=0
   while [[ ! -e "$HARNESS_DIR/post-started" && $ticks -lt $HEAVY_WAIT_TICKS ]]; do
     sleep "\${HEAVY_SLEEP_STEP:-0.05}"
@@ -1182,21 +1182,8 @@ fi
 exit 0
 `;
 
+// portfolio/dist is not tracked, so ci-validate.sh never compares the build with Git.
 const stubCiGit = `#!/usr/bin/env bash
-if [[ $1 == status && $2 == --porcelain ]]; then
-  printf 'EVENT git status\\n' >> "$HARNESS_LOG"
-  if [[ $DIST_DIRTY == 1 ]]; then
-    printf ' M portfolio/dist/index.html\\n'
-  fi
-  : > "$HARNESS_DIR/git-done"
-  exit 0
-fi
-if [[ $1 == status && $2 == --short ]]; then
-  if [[ $DIST_DIRTY == 1 ]]; then
-    printf ' M portfolio/dist/index.html\\n'
-  fi
-  exit 0
-fi
 echo "unexpected git $*" >&2
 exit 98
 `;
@@ -1248,7 +1235,6 @@ test('ci-validate.sh partitions heavy unit tests and drains them before any post
     post: fc.subarray(postNames),
     emptyToken: fc.constantFrom(false, false, false, true),
     rotate: fc.nat(32),
-    distDirty: fc.constantFrom(false, false, false, false, true),
     heavySlower: fc.constantFrom(true, true, true, false),
     serial: fc.boolean(),
     failTasks: fc.oneof(
@@ -1279,7 +1265,9 @@ test('ci-validate.sh partitions heavy unit tests and drains them before any post
       await writeFile(log, '');
 
       const expectedFormat = s.mode === 'format' || s.mode === 'full' || s.format;
-      const expectedBuild = s.mode === 'full' || (s.mode === 'plan' && s.build);
+      // Checks that read portfolio/dist force a build, since the build is not committed.
+      const readsBuild = s.post.some((name) => name !== 'types');
+      const expectedBuild = s.mode === 'full' || (s.mode === 'plan' && (s.build || readsBuild));
       const expectedLight =
         s.mode === 'full'
           ? repoLightFiles
@@ -1296,8 +1284,7 @@ test('ci-validate.sh partitions heavy unit tests and drains them before any post
 
       const failSet = new Set(s.failTasks);
       const buildFails = expectedBuild && failSet.has('build');
-      const distCheckFails = expectedBuild && !buildFails && s.distDirty;
-      const buildOk = !buildFails && !distCheckFails;
+      const buildOk = !buildFails;
       const postRuns = buildOk && expectedPost.length > 0;
 
       const planTokens = [];
@@ -1337,10 +1324,8 @@ test('ci-validate.sh partitions heavy unit tests and drains them before any post
             HARNESS_DIR: runDirectory,
             CI_TASKS: planTokens.join(','),
             FAIL_TASKS: s.failTasks.join(','),
-            DIST_DIRTY: s.distDirty ? '1' : '0',
             HEAVY_WAIT_TICKS: stretchHeavy ? '4' : '0',
             HEAVY_SLEEP_STEP: process.platform === 'win32' ? '0.08' : '0.04',
-            WAIT_FOR_GIT: stretchHeavy && expectedBuild ? '1' : '0',
             BUILD_SLEEP: stretchBuild ? (process.platform === 'win32' ? '0.05' : '0.04') : '',
           },
         },
@@ -1419,18 +1404,12 @@ test('ci-validate.sh partitions heavy unit tests and drains them before any post
       const postScriptSet = new Set(expectedPostScripts);
       const postSpans = npmSpans.filter((span) => postScriptSet.has(span.detail));
       const buildSpan = npmSpans.find((span) => span.detail === 'build');
-      const gitStatusEvent = events.find((e) => e.phase === 'EVENT' && e.kind === 'git');
-      assert.equal(Boolean(gitStatusEvent), expectedBuild && !buildFails, context);
 
       if (buildSpan) {
         for (const postSpan of postSpans) {
           assert.ok(
             postSpan.startIndex > buildSpan.endIndex,
             `post-build ${postSpan.detail} started before build ended\n${context}`,
-          );
-          assert.ok(
-            postSpan.startIndex > gitStatusEvent.index,
-            `post-build ${postSpan.detail} started before dist check\n${context}`,
           );
         }
       }
@@ -1456,11 +1435,10 @@ ${context}`,
         }
       }
 
-      // Exit status must be non-zero iff some launched job failed (or dist was dirty).
+      // Exit status must be non-zero iff some launched job failed.
       const anyLaunchedFailed =
         (expectedFormat && failSet.has('format')) ||
         buildFails ||
-        distCheckFails ||
         (expectedLight.length > 0 && failSet.has('light')) ||
         (expectedHeavy.length > 0 && failSet.has('heavy')) ||
         (postRuns && expectedPost.some((name) => failSet.has(name)));
@@ -1556,37 +1534,18 @@ test('each checkout path gets its own browser-test port (#23)', () => {
 
 // --- 3f9315b (#18): the web manifest behind Cloudflare Access ----------------------------
 
-test('every built page requests the web manifest with credentials (#18)', () => {
+test('built pages must request the web manifest with credentials (#18)', async () => {
   // #18: without crossorigin="use-credentials" the manifest request carried no Access cookie
-  // and was redirected to the sign-in page. This checks every page, not a sample.
-  // Pages come from the Git index, not the working tree: CI runs this file while `astro build`
-  // empties and rewrites portfolio/dist, and ci-validate.sh then checks the build matches Git.
-  const git = (args, input) => execFileSync('git', args, { cwd: root, input, maxBuffer: 1 << 28 });
-  const pages = git(['ls-files', '-z', '--', 'portfolio/dist'])
-    .toString('utf8')
-    .split('\0')
-    .filter((file) => file.endsWith('.html'));
-  assert.ok(pages.length > 0, 'portfolio/dist has committed pages');
-  // `git cat-file --batch` prints "<oid> blob <size>\n<content>\n" per page, in order.
-  const batch = git(['cat-file', '--batch'], pages.map((page) => `:${page}\n`).join(''));
-  let offset = 0;
-  let manifests = 0;
-  for (const page of pages) {
-    const headerEnd = batch.indexOf(10, offset);
-    const [, type, size] = batch.toString('utf8', offset, headerEnd).split(' ');
-    assert.equal(type, 'blob', `${page} is in the index`);
-    const html = batch.toString('utf8', headerEnd + 1, headerEnd + 1 + Number(size));
-    offset = headerEnd + 2 + Number(size);
-    for (const { tagName, attrs } of htmlElements(html)) {
-      const attr = (name) => attrs.find((a) => a.name === name)?.value;
-      if (tagName !== 'link' || !attr('rel')?.split(/\s+/).includes('manifest')) continue;
-      manifests++;
-      assert.equal(
-        attr('crossorigin'),
-        'use-credentials',
-        `${page} links the manifest without credentials`,
-      );
-    }
-  }
-  assert.ok(manifests > 0, 'at least one page links the manifest');
+  // and was redirected to the sign-in page. portfolio/dist is not committed, so
+  // scripts/check-content.mjs enforces this on every page of the CI build.
+  const { checkHtml } = await import('../scripts/check-content.mjs');
+  const files = new Set(['index.html', 'site.webmanifest']);
+  const page = (attrs) => `<!doctype html><link rel="manifest" href="/site.webmanifest"${attrs}>`;
+  checkHtml(files, page(' crossorigin="use-credentials"'), '/');
+  assert.throws(() => checkHtml(files, page(''), '/'), /use-credentials/);
+  assert.throws(() => checkHtml(files, page(' crossorigin="anonymous"'), '/'), /use-credentials/);
+  assert.match(
+    readFileSync(join(root, 'src/layouts/SiteLayout.astro'), 'utf8'),
+    /<link rel="manifest"[^>]*crossorigin="use-credentials"/,
+  );
 });

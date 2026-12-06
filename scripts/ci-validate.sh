@@ -11,13 +11,16 @@
 #   or .astro). Starting heavy units at t=0 alongside the build — rather than deferring them
 #   until after post-build checks — minimizes wall-clock time (two serial phases instead of
 #   three) while eliminating overlap with post-build checks.
-# - Barrier: wait for astro build (and verify portfolio/dist matches Git), and before starting
+# - Barrier: wait for astro build, and before starting
 #   any post-build check wait for heavy unit tests to finish so their Astro fixture builds and
 #   Chromium instances never compete with Playwright e2e or astro check.
 # - Phase 2: launch post-build checks (types, content, workers, e2e) concurrently while light
 #   unit tests and format:check (if still running) finish alongside them.
 # - Finalize: wait for all remaining launched jobs (including heavy unit tests even if build
-#   failed or portfolio/dist differed) and emit grouped logs cleanly.
+#   failed) and emit grouped logs cleanly.
+#
+# portfolio/dist is not tracked in Git. Every check that reads it (content, workers, e2e) forces
+# a build in the same run, so no check reads a missing or leftover build.
 #
 # Serial mode: on a runner with one CPU or under 2 GB of memory, overlapping jobs starve each
 # other (the Astro dev server in the Markdown tests timed out on a 1-vCPU, 1 GB runner). There
@@ -121,6 +124,10 @@ case "$mode" in
     exit 2
     ;;
 esac
+
+if [[ $need_content -eq 1 || $need_workers -eq 1 || $need_e2e -eq 1 ]]; then
+  need_build=1
+fi
 
 if [[ $all_units -eq 1 ]]; then
   shopt -s nullglob
@@ -276,11 +283,6 @@ if [[ $need_build -eq 1 ]]; then
   finish_job "$build_idx"
   if [[ ${job_ok[$build_idx]} -eq 0 ]]; then
     build_ok=0
-  elif [[ -n $(git status --porcelain --untracked-files=all -- portfolio/dist) ]]; then
-    git status --short --untracked-files=all -- portfolio/dist
-    echo "Run npm run build and commit the updated portfolio/dist files." >&2
-    build_ok=0
-    status=1
   fi
 fi
 

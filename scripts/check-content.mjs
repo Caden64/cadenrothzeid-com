@@ -25,9 +25,17 @@ function checkLink(files, href, page) {
   }
 }
 
-function checkHtml(files, source, page) {
+export function checkHtml(files, source, page) {
   for (const { tagName, attrs } of htmlElements(source)) {
     const attributes = new Map(attrs.map(({ name, value }) => [name, value]));
+    // #18: without credentials the manifest request carries no Access cookie and is redirected.
+    if (
+      tagName === 'link' &&
+      attributes.get('rel')?.split(/\s+/).includes('manifest') &&
+      attributes.get('crossorigin') !== 'use-credentials'
+    ) {
+      throw new Error(`${page} links the web manifest without crossorigin="use-credentials".`);
+    }
     const href = attributes.get('href');
     const src = attributes.get('src');
     if (href && (tagName === 'link' || tagName === 'a')) checkLink(files, href, page);

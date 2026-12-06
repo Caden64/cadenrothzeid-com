@@ -45,7 +45,6 @@ test('the archived previews are never built or deployed', () => {
   const references = tracked.filter(
     (path) =>
       !path.startsWith('previews/') &&
-      !path.startsWith('portfolio/dist/') &&
       path !== 'tests/repo-policy.test.mjs' &&
       /\.(m?js|ts|astro|json|ya?ml|sh)$/.test(path) &&
       /previews\/legacy|legacy\/Dockerfile/.test(read(path)),

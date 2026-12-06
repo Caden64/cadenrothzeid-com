@@ -41,7 +41,6 @@ const baseTree = [
   entry('package-lock.json'),
   entry('package.json'),
   entry('playwright.config.mjs'),
-  entry('portfolio/dist/index.html'),
   entry('public/analytics.js'),
   entry('public/profile.json'),
   entry('scripts/check-content.mjs'),
@@ -139,28 +138,44 @@ test('per-task hashing isolates changes precisely and fails closed on unknown fi
   assert.deepEqual(changedTasks(before, taskHashes(mutateEntry(baseTree, 'AGENTS.md'))), []);
 
   // Project markdown changes exclude unit:frontend-interactions (which filters out src/content/projects).
+  // Build inputs also rerun the checks that read the uncommitted build: content, workers and e2e.
   assert.deepEqual(
     changedTasks(
       before,
       taskHashes(mutateEntry(baseTree, 'src/content/projects/def-con-34-nixos.md')),
     ),
-    ['build', 'format', 'types', 'unit:ci-pipeline', 'unit:markdown-content'],
+    [
+      'build',
+      'content',
+      'e2e',
+      'format',
+      'types',
+      'unit:ci-pipeline',
+      'unit:markdown-content',
+      'workers',
+    ],
   );
 
   // Stylesheets and client scripts under src/scripts/ do not invalidate TypeScript/Astro type checks.
   assert.deepEqual(changedTasks(before, taskHashes(mutateEntry(baseTree, 'src/styles/site.css'))), [
     'build',
+    'content',
+    'e2e',
     'format',
     'unit:ci-pipeline',
     'unit:frontend-interactions',
     'unit:markdown-content',
+    'workers',
   ]);
   assert.deepEqual(changedTasks(before, taskHashes(mutateEntry(baseTree, 'src/scripts/site.js'))), [
     'build',
+    'content',
+    'e2e',
     'format',
     'unit:ci-pipeline',
     'unit:frontend-interactions',
     'unit:markdown-content',
+    'workers',
   ]);
 
   // E2E test edits skip build, types, content, workers, and unrelated unit tests.
@@ -404,9 +419,11 @@ test('deploy fingerprinting skips unchanged pushes and reruns on config, asset, 
     true,
   );
 
-  // Changing portfolio/dist or deployment scripts invalidates the deploy key.
+  // Changing build inputs or deployment scripts invalidates the deploy key.
   for (const path of [
-    'portfolio/dist/index.html',
+    'src/styles/site.css',
+    'public/analytics.js',
+    'astro.config.mjs',
     'worker/index.js',
     'wrangler.json',
     'scripts/deployment-assets.mjs',

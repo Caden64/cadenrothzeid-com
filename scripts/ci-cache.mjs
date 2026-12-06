@@ -56,7 +56,6 @@ const KNOWN_EXACT_PATHS = new Set([
   'package.json',
   'playwright.config.mjs',
   'scripts/check-content.mjs',
-  'scripts/check-dist.mjs',
   'scripts/ci-cache.mjs',
   'scripts/ci-validate.sh',
   'scripts/configure-cloudflare.mjs',
@@ -70,15 +69,7 @@ const KNOWN_EXACT_PATHS = new Set([
   'wrangler.json',
 ]);
 
-const KNOWN_PREFIXES = [
-  'src/',
-  'public/',
-  'assets/',
-  'portfolio/dist/',
-  'previews/',
-  'tests/e2e/',
-  'worker/',
-];
+const KNOWN_PREFIXES = ['src/', 'public/', 'assets/', 'previews/', 'tests/e2e/', 'worker/'];
 const UNIT_TEST_FILE = /^tests\/([^/]+)\.test\.mjs$/;
 
 export function isKnownClassifiedPath(path) {
@@ -119,6 +110,20 @@ export function verifyMarker(secret, key, contents) {
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
+// portfolio/dist is not tracked in Git; CI builds it from these inputs. Checks that read the
+// build hash these inputs instead, and ci-validate.sh rebuilds whenever one of them runs.
+function isBuildInput(path) {
+  return (
+    path.startsWith('src/') ||
+    path.startsWith('public/') ||
+    path.startsWith('assets/') ||
+    path === 'astro.config.mjs' ||
+    path === 'tsconfig.json' ||
+    path === 'package.json' ||
+    path === 'package-lock.json'
+  );
+}
+
 const CORE_TASK_MATCHERS = {
   format: (path) =>
     !isPrettierIgnored(path) ||
@@ -126,17 +131,7 @@ const CORE_TASK_MATCHERS = {
     path === '.prettierignore' ||
     path === 'package.json' ||
     path === 'package-lock.json',
-  build: (path) =>
-    path.startsWith('src/') ||
-    path.startsWith('public/') ||
-    path.startsWith('assets/') ||
-    path.startsWith('portfolio/dist/') ||
-    path === 'astro.config.mjs' ||
-    path === 'tsconfig.json' ||
-    path === 'package.json' ||
-    path === 'package-lock.json' ||
-    path === 'scripts/ci-validate.sh' ||
-    path === '.gitignore',
+  build: (path) => isBuildInput(path) || path === 'scripts/ci-validate.sh' || path === '.gitignore',
   types: (path) =>
     (path.startsWith('src/') &&
       !path.startsWith('src/scripts/') &&
@@ -146,15 +141,14 @@ const CORE_TASK_MATCHERS = {
     path === 'package.json' ||
     path === 'package-lock.json',
   content: (path) =>
-    path.startsWith('portfolio/dist/') ||
-    path.startsWith('public/') ||
+    isBuildInput(path) ||
     path === 'wrangler.json' ||
     path === 'src/lib/content.mjs' ||
     path === 'scripts/check-content.mjs' ||
     path === 'scripts/deployment-assets.mjs' ||
     path === 'package-lock.json',
   workers: (path) =>
-    path.startsWith('portfolio/dist/') ||
+    isBuildInput(path) ||
     path.startsWith('worker/') ||
     path === 'wrangler.json' ||
     path === 'scripts/deploy-workers.mjs' ||
@@ -163,7 +157,7 @@ const CORE_TASK_MATCHERS = {
     path === 'scripts/deployment-api.mjs' ||
     path === 'package-lock.json',
   e2e: (path) =>
-    path.startsWith('portfolio/dist/') ||
+    isBuildInput(path) ||
     path.startsWith('tests/e2e/') ||
     path === 'playwright.config.mjs' ||
     path === 'scripts/deploy-workers.mjs' ||
@@ -241,11 +235,14 @@ const KNOWN_UNIT_TEST_MATCHERS = {
     path.startsWith('worker/') ||
     path === 'wrangler.json' ||
     path === 'package-lock.json',
-  // Reads the manifest links in portfolio/dist, the checkout attributes, the Playwright port,
-  // ci-validate.sh, and the Forgejo client and stale-event guard in pr-preview.sh and the workflow.
+  // Reads check-content.mjs and its imports, the site layout, the checkout attributes, the
+  // Playwright port, ci-validate.sh, and the Forgejo client and stale-event guard in
+  // pr-preview.sh and the workflow.
   'unit:bug-regressions': (path) =>
     path === 'tests/bug-regressions.test.mjs' ||
-    path.startsWith('portfolio/dist/') ||
+    path === 'scripts/check-content.mjs' ||
+    path === 'src/lib/content.mjs' ||
+    path === 'src/layouts/SiteLayout.astro' ||
     path === '.forgejo/workflows/cloudflare.yml' ||
     path === '.gitattributes' ||
     path === 'playwright.config.mjs' ||
@@ -320,7 +317,7 @@ export function deployKey(
   const relevant = entries.filter((entry) => {
     const path = entryPath(entry);
     return (
-      path.startsWith('portfolio/dist/') ||
+      isBuildInput(path) ||
       path.startsWith('worker/') ||
       path === 'wrangler.json' ||
       path === 'package-lock.json' ||
