@@ -130,7 +130,7 @@ const schema = project.draft
         <div class="post-actions">
           {project.demo && (
             <ExternalLink
-              class="btn btn-pink"
+              class="btn btn-orange-solid"
               href={project.demo}
               projectSlug={project.slug}
               action="demo"
@@ -140,7 +140,7 @@ const schema = project.draft
           )}
           {project.repo && (
             <ExternalLink
-              class={project.demo ? 'btn' : 'btn btn-pink'}
+              class={project.demo ? 'btn btn-orange' : 'btn btn-orange-solid'}
               href={project.repo}
               projectSlug={project.slug}
               action="repo"
@@ -149,14 +149,19 @@ const schema = project.draft
             </ExternalLink>
           )}
           {project.url && project.url !== project.repo && project.url !== project.demo && (
-            <ExternalLink class="btn" href={project.url} projectSlug={project.slug} action="visit">
+            <ExternalLink
+              class="btn btn-orange"
+              href={project.url}
+              projectSlug={project.slug}
+              action="visit"
+            >
               Visit project
             </ExternalLink>
           )}
           {!project.draft && (
             <ui-button>
               <button
-                class="btn"
+                class="btn btn-lime"
                 type="button"
                 data-share-url={url}
                 data-share-slug={project.slug}

@@ -14,7 +14,7 @@ const { images, title } = Astro.props;
     <div class="gallery-header">
       <h2 id="project-gallery-heading">Gallery</h2>
       <ui-dialog-trigger for="project-gallery">
-        <button class="btn btn-sm" type="button" data-gallery-open hidden>
+        <button class="btn btn-sm btn-cyan" type="button" data-gallery-open hidden>
           Open gallery
         </button>
       </ui-dialog-trigger>
@@ -74,12 +74,12 @@ const { images, title } = Astro.props;
         {images.length > 1 && (
           <div class="dialog-controls">
             <ui-button>
-              <button class="btn" type="button" data-gallery-step="-1">
+              <button class="btn btn-cyan" type="button" data-gallery-step="-1">
                 Previous image
               </button>
             </ui-button>
             <ui-button>
-              <button class="btn" type="button" data-gallery-step="1">
+              <button class="btn btn-cyan" type="button" data-gallery-step="1">
                 Next image
               </button>
             </ui-button>
