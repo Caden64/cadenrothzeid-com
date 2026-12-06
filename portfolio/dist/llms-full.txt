@@ -9,7 +9,8 @@ About: I like building the infrastructure behind security work, not just using i
 ## Contact
 
 - [GitHub](https://github.com/Caden64): Source code and repositories
-- [Email](mailto:caden@caden64.com): caden@caden64.com
+- [LinkedIn](https://www.linkedin.com/in/caden-rothzeid-8a7600284/): Professional profile
+- [Email](mailto:contact@cadenrothzeid.com): contact@cadenrothzeid.com
 
 ## Machine-Readable Endpoints
 

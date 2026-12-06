@@ -22,7 +22,7 @@ test('formatLlmsTxt follows llmstxt.org structure with endpoints, profile links,
     github: 'https://github.com/Caden64',
     linkedin: 'https://www.linkedin.com/in/caden-example',
     resume: '/resume.pdf',
-    email: 'caden@caden64.com',
+    email: 'contact@cadenrothzeid.com',
   });
   const projects = normalizeProjects([
     {
@@ -63,7 +63,9 @@ test('formatLlmsTxt follows llmstxt.org structure with endpoints, profile links,
   assert.ok(output.includes('- [GitHub](https://github.com/Caden64):'));
   assert.ok(output.includes('- [LinkedIn](https://www.linkedin.com/in/caden-example):'));
   assert.ok(output.includes('- [Resume](https://caden.rothzeid.com/resume.pdf):'));
-  assert.ok(output.includes('- [Email](mailto:caden@caden64.com): caden@caden64.com'));
+  assert.ok(
+    output.includes('- [Email](mailto:contact@cadenrothzeid.com): contact@cadenrothzeid.com'),
+  );
   assert.ok(output.includes('- [Portfolio](https://caden.rothzeid.com/):'));
   assert.ok(output.includes('- [Privacy](https://caden.rothzeid.com/privacy):'));
   assert.ok(output.includes('- [Security](https://caden.rothzeid.com/.well-known/security.txt):'));
@@ -167,7 +169,7 @@ test('formatLlmsFullTxt concatenates published projects and omits drafts', () =>
     name: 'Caden Rothzeid',
     intro: 'Developer.',
     github: 'https://github.com/Caden64',
-    email: 'caden@caden64.com',
+    email: 'contact@cadenrothzeid.com',
   });
   const projects = normalizeProjects([
     {

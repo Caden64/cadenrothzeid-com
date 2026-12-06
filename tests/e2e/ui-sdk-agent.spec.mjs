@@ -403,7 +403,7 @@ test(
         summary: expect.stringContaining('cybersecurity'),
         focus: 'Cybersecurity & systems',
         stack: expect.arrayContaining(['Rust', 'Go', 'Python']),
-        contact: { email: 'caden@caden64.com' },
+        contact: { email: 'contact@cadenrothzeid.com' },
         links: {
           portfolio: expect.stringMatching(/\/$/),
           github: 'https://github.com/Caden64',

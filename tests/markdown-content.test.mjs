@@ -597,7 +597,7 @@ async function checkBuild({ root, astro, privateImage, privateReferenceImage }) 
     assert.ok(llms.includes('https://caden.rothzeid.com/sitemap.xml'));
     assert.ok(llms.includes('https://caden.rothzeid.com/llms-full.txt'));
     assert.ok(llms.includes('https://github.com/Caden64'));
-    assert.ok(llms.includes('mailto:caden@caden64.com'));
+    assert.ok(llms.includes('mailto:contact@cadenrothzeid.com'));
     assert.match(hnhMarkdown, /^# HnH Microlab\n/);
     assert.ok(hnhMarkdown.includes('## STAR Summary'));
     assert.ok(hnhMarkdown.includes('one Firecracker microVM per team per challenge'));

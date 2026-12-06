@@ -10,17 +10,6 @@ const githubUrl = github ? new URL(github) : null;
 const githubUser = githubUrl?.pathname.split('/').find(Boolean);
 const isPdf = resume && /\.pdf(?:[?#]|$)/i.test(resume);
 const links = [
-  ...(github && githubUrl
-    ? [
-        {
-          type: 'github' as const,
-          text: 'GitHub',
-          label: githubUser ? `@${githubUser}` : 'Code',
-          sub: githubUrl.host + (githubUser ? `/${githubUser}` : ''),
-          href: github,
-        },
-      ]
-    : []),
   ...(linkedin
     ? [
         {
@@ -29,6 +18,17 @@ const links = [
           label: 'Profile',
           sub: new URL(linkedin).host.replace(/^www\./, ''),
           href: linkedin,
+        },
+      ]
+    : []),
+  ...(github && githubUrl
+    ? [
+        {
+          type: 'github' as const,
+          text: 'GitHub',
+          label: githubUser ? `@${githubUser}` : 'Code',
+          sub: githubUrl.host + (githubUser ? `/${githubUser}` : ''),
+          href: github,
         },
       ]
     : []),
@@ -64,7 +64,9 @@ const count = links.length + Number(Boolean(email));
               >
                 <Icon name="copy" class="copy-icon" />
                 <Icon name="check" class="copy-check" />
-                <span data-copy-label>Copy</span>
+                <span class="sr-only" data-copy-label>
+                  Copy
+                </span>
               </button>
             </ui-button>
             <Icon name="external" class="channel-arrow" />

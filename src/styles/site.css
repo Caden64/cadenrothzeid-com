@@ -301,11 +301,41 @@ body.is-bento-only .site-main {
   color: var(--identity-ink);
 }
 
+/* The intro can sit over the dense and solid dither steps (tablet and narrow desktop
+   widths, and anywhere in the light theme), where --identity-muted drops to about 3:1.
+   A 2px hard halo in the tile colour keeps 4.5:1 around every glyph; over the plain
+   tile background it is invisible. */
 .identity-intro {
+  --halo: var(--identity-bg);
   color: var(--identity-muted);
   font-size: clamp(0.95rem, 1.2vw, 1.03rem);
   line-height: 1.58;
   max-width: 44ch;
+  text-shadow:
+    1px 0 var(--halo),
+    -1px 0 var(--halo),
+    0 1px var(--halo),
+    0 -1px var(--halo),
+    1px 1px var(--halo),
+    -1px -1px var(--halo),
+    1px -1px var(--halo),
+    -1px 1px var(--halo),
+    2px 0 var(--halo),
+    -2px 0 var(--halo),
+    0 2px var(--halo),
+    0 -2px var(--halo),
+    2px 1px var(--halo),
+    -2px -1px var(--halo),
+    2px -1px var(--halo),
+    -2px 1px var(--halo),
+    1px 2px var(--halo),
+    -1px -2px var(--halo),
+    1px -2px var(--halo),
+    -1px 2px var(--halo),
+    2px 2px var(--halo),
+    -2px -2px var(--halo),
+    2px -2px var(--halo),
+    -2px 2px var(--halo);
 }
 .identity-intro p {
   margin: 0;
@@ -463,31 +493,31 @@ body.is-bento-only .site-main {
   outline-offset: 2px;
 }
 
-/* Strong Pink Email Tile */
-.tile-email {
+/* Strong Pink LinkedIn Tile */
+.tile-linkedin {
   background-color: var(--pink-fill);
   background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%231a0a13%27 fill-opacity=%27.1%27/%3E%3C/svg%3E');
   border-color: var(--pink-bright);
   color: var(--pink-ink);
 }
-.tile-email:hover {
+.tile-linkedin:hover {
   background-color: var(--pink-fill-hover);
   border-color: #fbcfe8;
 }
-.tile-email .tile-label,
-.tile-email .channel-sub {
+.tile-linkedin .tile-label,
+.tile-linkedin .channel-sub {
   color: var(--pink-ink-muted);
 }
-.tile-email .channel-sub {
+.tile-linkedin .channel-sub {
   font-weight: 500;
 }
-.tile-email .channel-arrow {
+.tile-linkedin .channel-arrow {
   color: var(--pink-ink);
 }
-.tile-email:has(.tile-stretched-link:focus-visible),
-.tile-email :focus-visible {
-  outline: 2.5px solid var(--pink-ink);
-  outline-offset: 2px;
+/* The default badge (pink on pink-soft) disappears on the pink fill. */
+.tile-linkedin .channel-icon-badge {
+  background: rgba(26, 10, 19, 0.1);
+  color: var(--pink-ink);
 }
 
 .copy-pill {
@@ -495,37 +525,35 @@ body.is-bento-only .site-main {
   z-index: 2;
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0.2rem 0.58rem;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   border-radius: var(--radius-pill);
-  border: 1px solid rgba(26, 10, 19, 0.24);
-  background: rgba(26, 10, 19, 0.1);
-  color: var(--pink-ink);
-  font: 600 0.7rem/1 var(--font-mono);
+  border: 1px solid var(--pink);
+  background: var(--pink-soft);
+  color: var(--pink-bright);
   transition:
     background-color 0.15s ease,
     border-color 0.15s ease;
 }
-.copy-pill:hover {
-  background: rgba(26, 10, 19, 0.18);
-  border-color: rgba(26, 10, 19, 0.42);
-}
 .copy-pill .icon {
-  width: 0.82rem;
-  height: 0.82rem;
+  width: 1.05rem;
+  height: 1.05rem;
 }
 
-/* Strong Pink-Accented GitHub & Optional Channel Tiles */
+/* Strong Pink-Accented Email, GitHub & Optional Channel Tiles */
+.tile-email,
 .tile-github {
   background: var(--accent-surface);
   border-color: rgba(244, 114, 182, 0.36);
 }
+.tile-email:hover,
 .tile-github:hover {
   background: var(--accent-hover);
   border-color: var(--pink);
 }
+.tile-email .tile-label,
 .tile-github .tile-label {
   color: var(--pink-bright);
 }
@@ -1035,6 +1063,15 @@ body.is-bento-only .site-main {
 .empty-card {
   box-shadow: 4px 4px 0 var(--shadow);
 }
+/* A faint ordered dither echoes the pink LinkedIn tile on the other blocks. The 2px
+   dots cover 1/8 of the surface; even on a dot the dimmest text keeps 5.5:1.
+   Only background-image is set, so hover background-color changes keep it. */
+:is(.tile, .project-card):not(.tile-linkedin) {
+  background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%23f472b6%27 fill-opacity=%27.06%27/%3E%3C/svg%3E');
+}
+:root[data-theme='light'] :is(.tile, .project-card):not(.tile-linkedin) {
+  background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%23ab2367%27 fill-opacity=%27.05%27/%3E%3C/svg%3E');
+}
 .brand-mark,
 .btn,
 .nav-pill {
@@ -1072,6 +1109,31 @@ body::before {
     #000,
     transparent
   );
+}
+/* Opaque blocks cover body::before, so each repeats the halo above its own
+   background and below its copy. pointer.js supplies the halo centre in local
+   coordinates and a grid offset that keeps the dots on the viewport's 8px grid. */
+.tile,
+.project-card {
+  isolation: isolate;
+}
+:is(.tile, .project-card)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%23f472b6%27 fill-opacity=%27.12%27/%3E%3C/svg%3E');
+  background-position: var(--halo-grid-x, 0px) var(--halo-grid-y, 0px);
+  mask-image: radial-gradient(
+    180px at var(--halo-x, -300px) var(--halo-y, -300px),
+    #000,
+    transparent
+  );
+}
+.tile-linkedin::before {
+  background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%231a0a13%27 fill-opacity=%27.05%27/%3E%3C/svg%3E');
 }
 .pixel-click {
   display: none;
@@ -1141,7 +1203,7 @@ html[data-js] .site-nav .icon-button[hidden] {
   display: block;
 }
 .copy-pill[data-copied] {
-  border-color: var(--pink-ink);
+  border-color: var(--pink-bright);
 }
 .tile-identity-full {
   grid-column: 1 / -1;
@@ -1723,6 +1785,7 @@ html[data-js] .site-nav .icon-button[hidden] {
 
 @media (forced-colors: active) {
   body::before,
+  :is(.tile, .project-card)::before,
   .tile-identity::after,
   .pixel-click,
   .reading-progress {
@@ -1776,7 +1839,8 @@ html[data-js] .site-nav .icon-button[hidden] {
 }
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  html[data-pointer-visible] body::before {
+  html[data-pointer-visible] body::before,
+  html[data-pointer-visible] :is(.tile, .project-card)[data-pointer-halo]::before {
     opacity: 1;
   }
   :is(.tile, .project-card, .post-media, .empty-card)[data-pointer-active] {
@@ -2037,6 +2101,9 @@ html[data-js] .site-nav .icon-button[hidden] {
   .project-summary,
   .post-summary {
     color: #333 !important;
+  }
+  .identity-intro {
+    text-shadow: none;
   }
   .post-actions a,
   .card-ext-link {
