@@ -1208,11 +1208,38 @@ body.is-bento-only .site-main {
   ) {
   background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%23ab2367%27 fill-opacity=%27.08%27/%3E%3C/svg%3E');
 }
+:root :is(.skip-link, .nav-pill, .btn-pink) {
+  background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%231a0a13%27 fill-opacity=%27.12%27/%3E%3C/svg%3E');
+}
+/* Cyan, orange and lime controls keep pink dots. Their translucent tints would
+   muddy a faint dot, so tinted states use a stronger one and solid fills a
+   bolder one; dark copy keeps over 9:1 even on a dot. */
 :root
   :is(
-    .skip-link,
-    .nav-pill,
-    .btn-pink,
+    .btn-cyan,
+    .btn-orange,
+    .btn-lime,
+    .card-open-btn,
+    .card-ext-link,
+    .filter-chip:hover,
+    .stack-list :where(a):hover
+  ) {
+  background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%23f472b6%27 fill-opacity=%27.3%27/%3E%3C/svg%3E');
+}
+:root[data-theme='light']
+  :is(
+    .btn-cyan,
+    .btn-orange,
+    .btn-lime,
+    .card-open-btn,
+    .card-ext-link,
+    .filter-chip:hover,
+    .stack-list :where(a):hover
+  ) {
+  background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%23ab2367%27 fill-opacity=%27.14%27/%3E%3C/svg%3E');
+}
+:root
+  :is(
     .btn-cyan-solid,
     .btn-cyan:hover,
     .btn-orange-solid,
@@ -1224,7 +1251,7 @@ body.is-bento-only .site-main {
     .card-ext-link:hover,
     .filter-chip:is([aria-pressed='true'], [data-pressed])
   ) {
-  background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%231a0a13%27 fill-opacity=%27.12%27/%3E%3C/svg%3E');
+  background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%23f472b6%27 fill-opacity=%27.45%27/%3E%3C/svg%3E');
 }
 .brand-mark,
 .btn,
