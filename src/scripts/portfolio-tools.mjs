@@ -102,8 +102,7 @@ export const portfolioTools = [
   },
   {
     name: 'get_project',
-    description:
-      'Returns full details, STAR summary, tags, and links for a single portfolio project by slug.',
+    description: 'Returns full details, tags, and links for a single portfolio project by slug.',
     inputSchema: {
       type: 'object',
       properties: {

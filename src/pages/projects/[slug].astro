@@ -5,7 +5,6 @@ import ExternalLink from '../../components/ExternalLink.astro';
 import Icon from '../../components/Icon.astro';
 import ProjectCover from '../../components/ProjectCover.astro';
 import ProjectGallery from '../../components/ProjectGallery.astro';
-import ProjectStarSummary from '../../components/ProjectStarSummary.astro';
 import SiteLayout from '../../layouts/SiteLayout.astro';
 import '../../styles/markdown.css';
 import { projectHref } from '../../lib/content.mjs';
@@ -34,8 +33,17 @@ if (Astro.params.slug !== project.slug) return Astro.redirect(path, 308);
 const { profile, projects } = await getSiteContent();
 const { Content, headings } = await render(project.entry);
 const toc = headings.filter((item) => item.depth <= 3);
-const starText = project.star ? Object.values(project.star).join(' ') : '';
-const bodyText = [starText, String(project.details || '')].filter(Boolean).join(' ').trim();
+// Nest each h3 under the h2 before it so the table of contents mirrors the outline.
+const tocTree = toc.reduce<{ slug: string; text: string; children: typeof toc }[]>(
+  (tree, heading) => {
+    const parent = tree.at(-1);
+    if (heading.depth === 3 && parent) parent.children.push(heading);
+    else tree.push({ slug: heading.slug, text: heading.text, children: [] });
+    return tree;
+  },
+  [],
+);
+const bodyText = String(project.details || '').trim();
 const minutes = bodyText ? Math.max(1, Math.ceil(bodyText.split(/\s+/).length / 225)) : 0;
 const image = project.draft ? '/social/index.png' : projectSocialImage(project.slug);
 const url = absoluteUrl(path, Astro.site!);
@@ -187,24 +195,42 @@ const schema = project.draft
       <div class="post-media">
         <ProjectCover project={project} eager />
       </div>
-      {project.star && <ProjectStarSummary star={project.star} />}
-      {toc.length > 1 && (
-        <nav class="post-toc" aria-label="On this page">
-          <p>On this page</p>
-          <ul>
-            {toc.map((heading) => (
-              <li class:list={{ 'toc-subheading': heading.depth === 3 }}>
-                <a href={`#${heading.slug}`}>{heading.text}</a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      )}
-      {project.details && (
-        <div id="post-body" class="post-prose">
-          <Content />
-        </div>
-      )}
+      <div class:list={['post-body-layout', { 'has-toc': toc.length > 1 }]}>
+        {toc.length > 1 && (
+          <nav class="post-toc tile" aria-label="On this page">
+            <details class="toc-details" data-toc>
+              <summary class="toc-summary">
+                <span class="tile-label">On this page</span>
+                <span class="toc-chevron" aria-hidden="true" />
+              </summary>
+              <div class="toc-track">
+                <span class="toc-thumb" aria-hidden="true" hidden />
+                <ul>
+                  {tocTree.map((section) => (
+                    <li>
+                      <a href={`#${section.slug}`}>{section.text}</a>
+                      {section.children.length > 0 && (
+                        <ul>
+                          {section.children.map((heading) => (
+                            <li>
+                              <a href={`#${heading.slug}`}>{heading.text}</a>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </details>
+          </nav>
+        )}
+        {project.details && (
+          <div id="post-body" class="post-prose">
+            <Content />
+          </div>
+        )}
+      </div>
       <ProjectGallery images={project.gallery} title={project.title} />
       {related.length > 0 && (
         <section class="post-related" aria-labelledby="related-heading">

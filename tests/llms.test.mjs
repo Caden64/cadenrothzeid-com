@@ -85,7 +85,7 @@ test('formatLlmsTxt omits empty optional sections when profile contact and proje
   assert.ok(output.includes('## Optional'));
 });
 
-test('formatProjectMarkdown outputs title, metadata, STAR summary, and normalized markdown body', () => {
+test('formatProjectMarkdown outputs title, metadata, and normalized markdown body', () => {
   const [project] = normalizeProjects([
     {
       slug: 'sample-project',
@@ -99,12 +99,6 @@ test('formatProjectMarkdown outputs title, metadata, STAR summary, and normalize
       demoUrl: 'https://demo.example.com',
       repoUrl: 'https://github.com/Caden64/sample',
       url: 'https://sample.example.com',
-      star: {
-        situation: 'Needed a sandbox.',
-        task: 'Build it reproducibly.',
-        action: 'Automated with declarative configs (Nix + Ansible).',
-        result: 'Ran cleanly in production.',
-      },
       details: '## Overview\r\n\r\nFirst paragraph.\r\n\r\n- Item one\r\n- Item two\r\n',
     },
   ]);
@@ -127,13 +121,6 @@ test('formatProjectMarkdown outputs title, metadata, STAR summary, and normalize
       '- Live demo: https://demo.example.com/',
       '- Repository: https://github.com/Caden64/sample',
       '- Project URL: https://sample.example.com/',
-      '',
-      '## STAR Summary',
-      '',
-      '- **Situation:** Needed a sandbox.',
-      '- **Task:** Build it reproducibly.',
-      '- **Action:** Automated with declarative configs (Nix + Ansible).',
-      '- **Result:** Ran cleanly in production.',
       '',
       '## Overview',
       '',
@@ -161,7 +148,6 @@ test('formatProjectMarkdown avoids duplicating URL when project url matches repo
   const markdown = formatProjectMarkdown(project, site);
   assert.ok(markdown.includes('- Repository: https://github.com/Caden64/repo-only'));
   assert.ok(!markdown.includes('- Project URL:'));
-  assert.ok(!markdown.includes('## STAR Summary'));
 });
 
 test('formatLlmsFullTxt concatenates published projects and omits drafts', () => {

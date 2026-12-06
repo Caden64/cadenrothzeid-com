@@ -32,10 +32,8 @@ if (search) {
       card.hidden = !match;
       if (match) visible++;
     }
-    const message =
-      visible === cards.length
-        ? `${visible} ${visible === 1 ? 'project' : 'projects'}`
-        : `${visible} of ${cards.length} projects`;
+    // The count only appears while a tag or search narrows the list.
+    const message = tag || words.length ? `${visible} of ${cards.length} projects` : '';
     if (count.textContent !== message) count.textContent = message;
     grid.dataset.count = String(visible);
     grid.hidden = visible === 0;

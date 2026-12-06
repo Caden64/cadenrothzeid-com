@@ -9,11 +9,6 @@ image: images/def-con-34-nixos.webp
 imageAlt: Framework laptop displaying the NixOS logo next to a USB drive
 imageWidth: 1280
 imageHeight: 720
-star:
-  situation: Heading to DEF CON 34, I did not want to bring my standard daily OS—not to build an extreme lockdown rig, but to treat the trip as a fun, low-stakes sandbox that only needed to run reliably for a few days of CTFs while giving me a real excuse to learn NixOS.
-  task: Put together a declarative NixOS flake for my Framework Laptop 16 with full-disk encryption, a CTF toolkit, and both an installed system and a bootable live ISO generated from one configuration.
-  action: Used AI coding agents to accelerate authoring a modular NixOS and Home Manager flake (shared common.nix plus machine-specific configuration.nix and iso.nix), adding YubiKey FIDO2 LUKS encryption, custom Wayland/Quickshell tooling, a Bad Apple ASCII animation on the TTY greeter, and a separate home/tools.nix boundary with AGENTS.md rules so Claude would not get hung up on the security tools while editing the rest of the config.
-  result: Ran NixOS smoothly across the trip, used the laptop to work on a couple of projects at DEF CON, and could add new packages and tweaks cleanly without worrying about breaking my main machine.
 ---
 
 ## Why NixOS for DEF CON

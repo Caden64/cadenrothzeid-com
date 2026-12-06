@@ -9,11 +9,6 @@ image: images/hnh-microlab.webp
 imageAlt: Green-fronted hardware with Ethernet cables connected
 imageWidth: 1280
 imageHeight: 720
-star:
-  situation: Running hands-on capture-the-flag labs at local Hackers and Hops meetups required a portable, self-contained LAN environment—DNS, internal PKI, Git hosting, and isolated per-team targets—capable of hosting realistic vulnerabilities like PHP-to-shell.
-  task: Build and iterate a two-host CTF lab on a Raspberry Pi and an Intel NUC that provisions isolated challenge environments per team, stays self-contained on venue networks, and remains reliable from prep to event day.
-  action: Ran two architectural iterations across the July and November meetups—moving from a custom CTF platform on Ludus (with Forgejo and an APT cache on the Pi) to a forked community platform (rCTF) extended with an agent-built TypeScript/Bun Firecracker microVM instancer and an Ansible suite (microlab-ansible) automating Technitium DNS, step-ca, Caddy ACLs, Forgejo, and vault-encrypted challenge deploys.
-  result: Built a reusable, fail-closed microVM CTF stack with automated isolation and scheduling tests, while postmortems from both live meetup failures—unretested late platform changes in July and Raspberry Pi clock drift breaking PKI and DNS after a long power-off in November—directly shaped strict end-to-end and cold-boot validation workflows.
 ---
 
 ## Two attempts at Hackers and Hops

@@ -42,7 +42,7 @@ Place body images beside the Markdown file and embed them with `![Description](.
 
 For an image reference with a query string or fragment, put the image in `public/` and use a root-relative URL such as `/images/artwork.png?v=1`.
 
-Optional frontmatter includes `star`, `role`, `status`, `date`, `updated`, `url`, `repoUrl`, `demoUrl`, `featured`, and `related`. Add a `star` block with `situation`, `task`, `action`, and `result` strings to render a recruiter-facing STAR summary card above the full write-up. Quote dates in `YYYY`, `YYYY-MM`, or `YYYY-MM-DD` format. `related` and `aliases` accept lists of slugs.
+Optional frontmatter includes `role`, `status`, `date`, `updated`, `url`, `repoUrl`, `demoUrl`, `featured`, and `related`. Quote dates in `YYYY`, `YYYY-MM`, or `YYYY-MM-DD` format. `related` and `aliases` accept lists of slugs.
 
 Place artwork in `public/images/` and use `image: images/my-project.webp` for a cover. Add a short description in `imageAlt`. Supply `imageWidth` and `imageHeight` together if you know the dimensions. `gallery` accepts a list of image paths or entries with `image`, `alt`, and optional `caption`, `width`, and `height`.
 

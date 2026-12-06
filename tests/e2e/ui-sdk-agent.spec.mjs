@@ -425,12 +425,6 @@ test(
         url: expect.stringMatching(/\/projects\/hnh-microlab$/),
         repoUrl: 'https://github.com/Caden64/microlab-ansible',
         tags: expect.arrayContaining(['Firecracker', 'CTF']),
-        star: {
-          situation: expect.any(String),
-          task: expect.any(String),
-          action: expect.any(String),
-          result: expect.any(String),
-        },
         details: expect.stringContaining('Hackers and Hops'),
       });
 

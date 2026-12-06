@@ -9,10 +9,8 @@ const list = (value) => (Array.isArray(value) ? [...new Set(value.map(text).filt
 
 /**
  * @typedef {{image: string, alt: string, caption?: string, width?: number, height?: number}} GalleryImage
- * @typedef {{situation: string, task: string, action: string, result: string}} StarSummary
  * @typedef {{
  *  slug: string, originalIndex: number, title: string, summary: string,
- *  star?: StarSummary,
  *  details: string | string[], role: string, status: string, date: string, updated: string,
  *  featured: boolean, draft: boolean, tags: string[], aliases: string[], related: string[],
  *  url: string | null, repo: string | null, demo: string | null,
@@ -164,18 +162,6 @@ export function validateProjects(raw) {
     if (!isRecord(project)) throw new Error(`${label} must be an object.`);
     if (!hasText(project.title)) throw new Error(`${label} needs a title.`);
     if (!hasText(project.summary)) throw new Error(`${label} needs a summary.`);
-    if (project.star !== undefined) {
-      if (!isRecord(project.star)) throw new Error(`${label} star summary must be an object.`);
-      const starKeys = ['situation', 'task', 'action', 'result'];
-      for (const key of Object.keys(project.star)) {
-        if (!starKeys.includes(key))
-          throw new Error(`${label} star summary has unexpected field ${key}.`);
-      }
-      for (const key of starKeys) {
-        if (!hasText(project.star[key]))
-          throw new Error(`${label} star summary needs ${key} text.`);
-      }
-    }
     validateFields(project, ['role', 'status', 'imageAlt'], label);
     validateList(project.tags, hasText, `${label} tags`);
     validateList(project.aliases, isSlug, `${label} aliases`);
@@ -271,14 +257,6 @@ export function normalizeProjects(raw) {
       originalIndex,
       title: text(project.title),
       summary: text(project.summary),
-      star: isRecord(project.star)
-        ? {
-            situation: text(project.star.situation),
-            task: text(project.star.task),
-            action: text(project.star.action),
-            result: text(project.star.result),
-          }
-        : undefined,
       details: Array.isArray(project.details)
         ? project.details.map(text).filter(Boolean)
         : text(project.details),

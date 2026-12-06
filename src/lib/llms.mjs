@@ -24,11 +24,6 @@ function mailtoUrl(address) {
 }
 
 /** @param {string} value */
-function singleLine(value) {
-  return value.replace(/\s+/g, ' ').trim();
-}
-
-/** @param {string} value */
 function sentence(value) {
   return /[.!?]$/.test(value) ? value : `${value}.`;
 }
@@ -100,18 +95,6 @@ export function formatProjectMarkdown(project, site) {
   }
   lines.push(...metadata, '');
 
-  if (project.star) {
-    lines.push(
-      '## STAR Summary',
-      '',
-      `- **Situation:** ${singleLine(project.star.situation)}`,
-      `- **Task:** ${singleLine(project.star.task)}`,
-      `- **Action:** ${singleLine(project.star.action)}`,
-      `- **Result:** ${singleLine(project.star.result)}`,
-      '',
-    );
-  }
-
   const body = (
     Array.isArray(project.details) ? project.details.join('\n\n') : String(project.details || '')
   )
@@ -144,7 +127,7 @@ export function formatLlmsTxt({ profile, projects, site }) {
     '## Machine-Readable Endpoints',
     '',
     `- [Full Portfolio Markdown](${resolveUrl('/llms-full.txt', site)}): Complete plain-text export of the profile and all published project write-ups`,
-    `- [Projects JSON](${resolveUrl('/projects.json', site)}): Structured JSON catalog of published projects, metadata, STAR summaries, and Markdown bodies`,
+    `- [Projects JSON](${resolveUrl('/projects.json', site)}): Structured JSON catalog of published projects, metadata, and Markdown bodies`,
     `- [Profile JSON](${resolveUrl('/profile.json', site)}): Structured JSON profile metadata and contact links`,
     `- [RSS Feed](${resolveUrl('/rss.xml', site)}): RSS 2.0 feed of published project posts`,
     `- [XML Sitemap](${resolveUrl('/sitemap.xml', site)}): Sitemap of public HTML pages`,
@@ -188,7 +171,7 @@ export function formatLlmsFullTxt({ profile, projects, site }) {
     '## Machine-Readable Endpoints',
     '',
     `- [LLMs Index](${resolveUrl('/llms.txt', site)}): Concise index of portfolio pages and endpoints`,
-    `- [Projects JSON](${resolveUrl('/projects.json', site)}): Structured JSON catalog of published projects, metadata, STAR summaries, and Markdown bodies`,
+    `- [Projects JSON](${resolveUrl('/projects.json', site)}): Structured JSON catalog of published projects, metadata, and Markdown bodies`,
     `- [Profile JSON](${resolveUrl('/profile.json', site)}): Structured JSON profile metadata and contact links`,
     `- [RSS Feed](${resolveUrl('/rss.xml', site)}): RSS 2.0 feed of published project posts`,
     `- [XML Sitemap](${resolveUrl('/sitemap.xml', site)}): Sitemap of public HTML pages`,

@@ -549,13 +549,11 @@ async function checkBuild({ root, astro, privateImage, privateReferenceImage }) 
       readdir(output, { withFileTypes: true, recursive: true }),
     ]);
 
-    assert.match(hnh, /<h2\b[^>]*id="star-summary-heading"[^>]*>\s*At a glance\b/);
     assert.match(
       hnh,
       /<h2\b[^>]*id="infrastructure-automation"[^>]*>\s*Infrastructure automation\b/,
     );
     assert.match(hnh, /one Firecracker microVM per team per challenge/);
-    assert.match(nixos, /<h2\b[^>]*id="star-summary-heading"[^>]*>\s*At a glance\b/);
     assert.match(nixos, /same shared module graph/);
     assert.match(rendered, /<h2\b[^>]*id="fixture-heading"/);
     assert.match(rendered, /<strong>Bold Markdown<\/strong>/);
@@ -582,9 +580,7 @@ async function checkBuild({ root, astro, privateImage, privateReferenceImage }) 
       catalog.map((project) => project.slug),
       ['hnh-microlab', 'def-con-34-nixos', publishedSlug],
     );
-    assert.equal(typeof catalog[0].star?.result, 'string');
-    assert.equal(typeof catalog[1].star?.result, 'string');
-    assert.equal(catalog[2].star, undefined);
+    assert.ok(catalog.every((project) => !('star' in project)));
     assert.match(security, /^Contact: mailto:/m);
     assert.match(
       security,
@@ -599,7 +595,7 @@ async function checkBuild({ root, astro, privateImage, privateReferenceImage }) 
     assert.ok(llms.includes('https://github.com/Caden64'));
     assert.ok(llms.includes('mailto:contact@cadenrothzeid.com'));
     assert.match(hnhMarkdown, /^# HnH Microlab\n/);
-    assert.ok(hnhMarkdown.includes('## STAR Summary'));
+    assert.ok(!hnhMarkdown.includes('## STAR Summary'));
     assert.ok(hnhMarkdown.includes('one Firecracker microVM per team per challenge'));
     assert.match(publishedMarkdown, /^# Fixture published\n/);
     assert.ok(publishedMarkdown.includes('- Published: 2025-01-01'));

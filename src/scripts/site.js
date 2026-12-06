@@ -335,6 +335,81 @@ if (gallery) {
   });
 }
 
+// The table of contents is a collapsible card on narrow screens. In the wide
+// layout it sits open in the side column, so it is held open there.
+const tocDetails = document.querySelector('.post-toc [data-toc]');
+const tocSummary = tocDetails?.querySelector('summary');
+const tocThumb = tocDetails?.querySelector('.toc-thumb');
+const tocWide = matchMedia('(min-width: 70rem)');
+const syncTocLayout = () => {
+  if (!tocDetails || !tocSummary) return;
+  if (tocWide.matches) {
+    tocDetails.open = true;
+    tocSummary.tabIndex = -1;
+  } else {
+    tocSummary.removeAttribute('tabindex');
+  }
+};
+tocDetails?.addEventListener('toggle', () => {
+  if (tocWide.matches && !tocDetails.open) tocDetails.open = true;
+});
+syncTocLayout();
+
+// Highlight the table-of-contents entry for the section being read, and slide the
+// rail thumb to it in the wide layout.
+const tocLinks = [...document.querySelectorAll('.post-toc a[href^="#"]')];
+const tocTargets = tocLinks
+  .map((link) => [link, document.getElementById(decodeURIComponent(link.hash.slice(1)))])
+  .filter(([, heading]) => heading);
+if (tocTargets.length) {
+  let frame = 0;
+  let current = null;
+  const placeThumb = () => {
+    if (!tocThumb) return;
+    const track = tocThumb.parentElement;
+    if (!tocWide.matches || !current || !track) {
+      tocThumb.hidden = true;
+      delete tocThumb.dataset.ready;
+      return;
+    }
+    tocThumb.hidden = false;
+    tocThumb.style.translate = `0 ${current.offsetTop}px`;
+    tocThumb.style.height = `${current.offsetHeight}px`;
+    // Animate moves only after the first placement, so the thumb does not slide in on load.
+    if (!tocThumb.dataset.ready) requestAnimationFrame(() => (tocThumb.dataset.ready = ''));
+    // Keep the active entry visible when the rail itself scrolls.
+    const top = current.offsetTop;
+    const bottom = top + current.offsetHeight;
+    if (top < track.scrollTop) track.scrollTop = top - 8;
+    else if (bottom > track.scrollTop + track.clientHeight)
+      track.scrollTop = bottom - track.clientHeight + 8;
+  };
+  const paint = () => {
+    frame = 0;
+    let active = tocTargets[0][0];
+    for (const [link, heading] of tocTargets) {
+      if (heading.getBoundingClientRect().top > innerHeight * 0.3) break;
+      active = link;
+    }
+    if (active !== current) {
+      current?.removeAttribute('aria-current');
+      active.setAttribute('aria-current', 'location');
+      current = active;
+    }
+    placeThumb();
+  };
+  const schedule = () => {
+    if (!frame) frame = requestAnimationFrame(paint);
+  };
+  window.addEventListener('scroll', schedule, { passive: true });
+  window.addEventListener('resize', schedule, { passive: true });
+  tocWide.addEventListener('change', () => {
+    syncTocLayout();
+    schedule();
+  });
+  paint();
+}
+
 const progress = document.querySelector('[data-reading-progress]');
 const postBody = document.querySelector('#post-body');
 if (progress && postBody) {
