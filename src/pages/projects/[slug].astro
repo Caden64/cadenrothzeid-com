@@ -123,7 +123,18 @@ const schema = project.draft
         {project.tags.length > 0 && (
           <ul class="tag-list" aria-label="Technologies and topics">
             {project.tags.map((tag) => (
-              <li class="tag-chip">{tag}</li>
+              <li>
+                <button
+                  class="tag-chip tag-search"
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-label={`Search projects tagged ${tag}`}
+                  data-command-query={tag}
+                  disabled
+                >
+                  {tag}
+                </button>
+              </li>
             ))}
           </ul>
         )}

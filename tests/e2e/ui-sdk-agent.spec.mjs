@@ -127,6 +127,31 @@ test('an agent can open, use and close the command search', desktopOnly, async (
   await expect(dialog).toBeHidden();
 });
 
+test(
+  'a post tag opens the command search filtered to that tag',
+  desktopOnly,
+  async ({ page, request }) => {
+    const projects = await (await request.get('/projects.json')).json();
+    const { slug, tags } = projects.find((project) => project.tags.length > 0);
+    await open(page, `/projects/${slug}`);
+    await page.getByRole('button', { name: `Search projects tagged ${tags[0]}` }).click();
+    const dialog = page.getByRole('dialog', { name: 'Search the portfolio' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('searchbox')).toHaveValue(tags[0]);
+    const { title } = projects.find((project) => project.slug === slug);
+    await expect(dialog.getByRole('link', { name: title, exact: true })).toBeVisible();
+    const untagged = projects.find(
+      (project) =>
+        !`${project.title} ${project.tags.join(' ')}`.toLowerCase().includes(tags[0].toLowerCase()),
+    );
+    if (untagged) await expect(dialog.getByRole('link', { name: untagged.title })).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await page.getByRole('button', { name: 'Search portfolio' }).click();
+    await expect(dialog.getByRole('searchbox')).toHaveValue('');
+  },
+);
+
 test('an agent can copy a project link', desktopOnly, async ({ page, request }) => {
   const [{ slug }] = await (await request.get('/projects.json')).json();
   const href = `/projects/${slug}`;

@@ -1055,6 +1055,28 @@ body.is-bento-only .site-main {
 .post-heading .tag-chip {
   font-size: 0.8rem;
 }
+.tag-search {
+  appearance: none;
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease,
+    color 0.16s ease;
+}
+.tag-search:disabled {
+  cursor: default;
+}
+.tag-search:enabled {
+  cursor: pointer;
+}
+.tag-search:enabled:hover {
+  border-color: var(--lime-border);
+  background-color: var(--lime-soft);
+  color: var(--lime-text);
+}
+.tag-search:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
 .post-media {
   margin-block: clamp(1.5rem, 4vw, 2.5rem);
   overflow: hidden;

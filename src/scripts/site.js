@@ -188,6 +188,7 @@ const commandInput = command?.querySelector('[data-command-search]');
 const commandEntries = [...(command?.querySelectorAll('[data-command-entry]') ?? [])];
 const commandEmpty = command?.querySelector('[data-command-empty]');
 let commandResize;
+let commandQuery = '';
 const filterCommand = () => {
   const animate = command.open && !reducedMotion.matches;
   // Read the current (possibly mid-animation) height before the results change.
@@ -224,11 +225,20 @@ const filterCommand = () => {
 };
 if (
   installDialog(command, () => {
-    commandInput.closest('ui-input').value = '';
+    commandInput.closest('ui-input').value = commandQuery;
+    commandQuery = '';
     filterCommand();
   })
 ) {
   commandOpen.hidden = false;
+  for (const button of document.querySelectorAll('[data-command-query]')) {
+    button.disabled = false;
+    button.addEventListener('click', () => {
+      if (command.open || anyDialogOpen()) return;
+      commandQuery = button.dataset.commandQuery;
+      command.api.setOpen(true);
+    });
+  }
   // An agent's setValue fires input too, so this also filters for it.
   installTrackedSearch(commandInput, 'command_palette', filterCommand);
   command.addEventListener('click', (event) => {
