@@ -18,7 +18,32 @@
 #   unit tests and format:check (if still running) finish alongside them.
 # - Finalize: wait for all remaining launched jobs (including heavy unit tests even if build
 #   failed or portfolio/dist differed) and emit grouped logs cleanly.
+#
+# Serial mode: on a runner with one CPU or under 2 GB of memory, overlapping jobs starve each
+# other (the Astro dev server in the Markdown tests timed out on a 1-vCPU, 1 GB runner). There
+# every job runs alone, in the same order and with the same barriers, and `node --test` runs one
+# file at a time. CI_SERIAL is exported so tests can run their own subtests one at a time too.
+# Set CI_SERIAL=1 or CI_SERIAL=0 to override the detection.
 set -euo pipefail
+
+serial="${CI_SERIAL:-}"
+if [[ -z $serial ]]; then
+  serial=0
+  cpus=$(nproc 2>/dev/null || echo 2)
+  mem_kb=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo 2>/dev/null || echo 0)
+  if [[ $cpus -le 1 || ( $mem_kb -gt 0 && $mem_kb -lt 2097152 ) ]]; then
+    serial=1
+  fi
+fi
+if [[ $serial != 0 && $serial != 1 ]]; then
+  echo "CI_SERIAL must be 0 or 1, not $serial" >&2
+  exit 2
+fi
+export CI_SERIAL="$serial"
+test_concurrency=4
+if [[ $serial -eq 1 ]]; then
+  test_concurrency=1
+fi
 
 # Browser/build-heavy unit tests (Astro fixture builds, dev server, Chromium).
 # Partitioned from light unit tests so they never run concurrently with post-build checks.
@@ -122,7 +147,7 @@ fi
 light_unit_cmd=()
 light_unit_label=""
 if [[ ${#light_unit_files[@]} -gt 0 ]]; then
-  light_unit_cmd=(node --test --test-concurrency=4 "${light_unit_files[@]}")
+  light_unit_cmd=(node --test "--test-concurrency=$test_concurrency" "${light_unit_files[@]}")
   if [[ $all_units -eq 1 ]]; then
     light_unit_label="unit tests (light)"
   else
@@ -133,7 +158,7 @@ fi
 heavy_unit_cmd=()
 heavy_unit_label=""
 if [[ ${#heavy_unit_files[@]} -gt 0 ]]; then
-  heavy_unit_cmd=(node --test --test-concurrency=4 "${heavy_unit_files[@]}")
+  heavy_unit_cmd=(node --test "--test-concurrency=$test_concurrency" "${heavy_unit_files[@]}")
   if [[ $all_units -eq 1 ]]; then
     heavy_unit_label="unit tests (heavy)"
   else
@@ -193,6 +218,7 @@ pids=()
 labels=()
 log_files=()
 waited=()
+job_ok=()
 
 launch() {
   local label="$1"
@@ -204,10 +230,13 @@ launch() {
   labels+=("$label")
   log_files+=("$log")
   waited+=(0)
+  job_ok+=(1)
+  if [[ $serial -eq 1 ]]; then
+    finish_job "$idx"
+  fi
 }
 
 status=0
-last_job_ok=1
 finish_job() {
   local idx="$1"
   local result=ok
@@ -215,11 +244,8 @@ finish_job() {
     return 0
   fi
   waited[$idx]=1
-  if wait "${pids[$idx]}"; then
-    last_job_ok=1
-    result=ok
-  else
-    last_job_ok=0
+  if ! wait "${pids[$idx]}"; then
+    job_ok[$idx]=0
     result=failed
     status=1
   fi
@@ -248,7 +274,7 @@ fi
 build_ok=1
 if [[ $need_build -eq 1 ]]; then
   finish_job "$build_idx"
-  if [[ $last_job_ok -eq 0 ]]; then
+  if [[ ${job_ok[$build_idx]} -eq 0 ]]; then
     build_ok=0
   elif [[ -n $(git status --porcelain --untracked-files=all -- portfolio/dist) ]]; then
     git status --short --untracked-files=all -- portfolio/dist

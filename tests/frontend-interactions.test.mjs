@@ -234,9 +234,13 @@ async function fits(page, selector) {
   expect(overflowing, `Unexpected horizontal overflow for ${selector}`).toEqual([]);
 }
 
+// scripts/ci-validate.sh sets CI_SERIAL=1 on small runners, where overlapping subtests starve
+// each other. Running them one at a time there takes longer, so the suite gets more time.
+const serialCi = process.env.CI_SERIAL === '1';
+
 test(
   'built portfolio interactions with optional content',
-  { timeout: 120_000, concurrency: true },
+  { timeout: serialCi ? 300_000 : 120_000, concurrency: !serialCi },
   async (t) => {
     // Overlap Chromium startup with the fixture build, then run subtests concurrently in one browser.
     const browserPromise = chromium.launch();

@@ -5,8 +5,10 @@ import { defineConfig, devices } from '@playwright/test';
 
 // Each checkout gets its own port. With a shared port, reuseExistingServer would let one worktree's
 // tests run against another worktree's build.
-const checkout = fileURLToPath(new URL('.', import.meta.url));
-const port = 20_000 + (createHash('sha256').update(checkout).digest().readUInt32BE(0) % 20_000);
+export function checkoutPort(checkout) {
+  return 20_000 + (createHash('sha256').update(checkout).digest().readUInt32BE(0) % 20_000);
+}
+const port = checkoutPort(fileURLToPath(new URL('.', import.meta.url)));
 
 export default defineConfig({
   testDir: './tests/e2e',

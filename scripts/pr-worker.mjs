@@ -192,7 +192,12 @@ export async function publishPreview(
   }
 }
 
-async function verifyPreviewUrls(number, publication, verify, { probeIncomplete = false } = {}) {
+export async function verifyPreviewUrls(
+  number,
+  publication,
+  verify,
+  { probeIncomplete = false } = {},
+) {
   const expected = `https://pr-${number}.${previewDomain}`;
   const stableUrls = publication?.preview?.urls ?? [];
   const deploymentUrls = publication?.deployment?.urls ?? [];

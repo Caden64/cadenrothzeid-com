@@ -657,9 +657,13 @@ slug: Invalid Slug
   });
 }
 
+// scripts/ci-validate.sh sets CI_SERIAL=1 on small runners. There the dev server, build and sync
+// checks run one at a time, because side by side they starve the dev server past its timeout.
+const serialCi = process.env.CI_SERIAL === '1';
+
 test(
   'Markdown renders published projects under the deployment CSP and keeps draft artwork private',
-  { concurrency: true },
+  { concurrency: !serialCi },
   async (t) => {
     // Each check gets its own copy of the same fixture, so the Astro dev server, the production
     // build and the failing sync run side by side instead of one after another.

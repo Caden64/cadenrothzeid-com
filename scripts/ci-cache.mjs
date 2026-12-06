@@ -241,6 +241,23 @@ const KNOWN_UNIT_TEST_MATCHERS = {
     path.startsWith('worker/') ||
     path === 'wrangler.json' ||
     path === 'package-lock.json',
+  // Reads the manifest links in portfolio/dist, the checkout attributes, the Playwright port,
+  // ci-validate.sh, and the Forgejo client and stale-event guard in pr-preview.sh and the workflow.
+  'unit:bug-regressions': (path) =>
+    path === 'tests/bug-regressions.test.mjs' ||
+    path.startsWith('portfolio/dist/') ||
+    path === '.forgejo/workflows/cloudflare.yml' ||
+    path === '.gitattributes' ||
+    path === 'playwright.config.mjs' ||
+    path === 'scripts/ci-validate.sh' ||
+    path === 'scripts/configure-cloudflare.mjs' ||
+    path === 'scripts/deploy-workers.mjs' ||
+    path === 'scripts/deployment-api.mjs' ||
+    path === 'scripts/deployment-assets.mjs' ||
+    path === 'scripts/pr-preview.sh' ||
+    path === 'scripts/pr-worker.mjs' ||
+    path === 'wrangler.json' ||
+    path === 'package-lock.json',
 };
 
 // Compute deterministic per-task hashes directly from `git ls-tree -r -z --full-tree HEAD` entries.

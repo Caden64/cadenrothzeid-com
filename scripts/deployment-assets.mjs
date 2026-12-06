@@ -18,7 +18,7 @@ import { parse } from 'parse5';
 const mib = 1024 * 1024;
 export const assetLimits = { files: 500, fileBytes: 10 * mib, totalBytes: 64 * mib };
 
-function validatePath(path) {
+export function validatePath(path) {
   if (path === '.well-known' || path === '.well-known/security.txt') return;
   for (const part of path.split('/')) {
     if (

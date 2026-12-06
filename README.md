@@ -12,6 +12,8 @@ Run `npm run build` to generate the static site and `npm run preview` to serve t
 
 Run `npx playwright install chromium` once before running local tests. Both `npm test` (which includes an isolated Markdown/browser integration fixture) and `npm run test:e2e` require this browser. Run `npm run verify` for formatting, type and content checks, unit and browser tests, a rebuild that fails if the committed `portfolio/dist/` is stale, and the Worker dry runs.
 
+Every fixed bug has a [fast-check](https://fast-check.dev/) property test in `tests/bug-regressions.test.mjs`, or in `tests/e2e/bug-regressions.spec.mjs` for bugs that only show in a browser. Each test names the PR or commit that fixed the bug. When you fix a bug, add a property that fails on the old code, not just the one example that exposed it. A failing property prints a seed and counterexample; pass `{ seed, path }` to `fc.assert` to replay it.
+
 ## Write a project post
 
 1. Open an existing `.md` file in `src/content/projects/` in your text editor, or create one for a new project.
