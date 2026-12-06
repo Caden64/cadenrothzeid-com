@@ -142,16 +142,16 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 0.55rem;
-  min-height: 62px;
+  min-height: 68px;
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.75rem;
   min-height: 44px;
   min-width: 0;
-  font: 700 1.02rem/1 var(--font-display);
+  font: 700 1.3rem/1 var(--font-display);
   letter-spacing: -0.02em;
 }
 
@@ -159,14 +159,12 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 46px;
+  height: 46px;
   border-radius: 0;
   background-color: #231621;
   border: 1px solid rgba(244, 114, 182, 0.45);
-  color: var(--pink-bright);
-  font: 800 0.86rem/1 var(--font-mono);
-  letter-spacing: -0.03em;
+  overflow: hidden;
   transition:
     border-color 0.2s ease,
     transform 0.2s var(--ease);
@@ -174,6 +172,12 @@ button {
 .brand:hover .brand-mark {
   border-color: var(--pink);
   transform: translateY(-1px);
+}
+.brand-mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .site-nav {
@@ -1988,7 +1992,14 @@ html[data-js] .site-nav .icon-button[hidden] {
     --gap: 12px;
   }
   .header-inner {
-    min-height: 56px;
+    min-height: 60px;
+  }
+  .brand {
+    font-size: 1.12rem;
+  }
+  .brand-mark {
+    width: 40px;
+    height: 40px;
   }
   .bento-section {
     padding-block: 1.1rem 1.6rem;

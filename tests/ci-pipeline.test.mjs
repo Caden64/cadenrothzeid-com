@@ -36,7 +36,7 @@ const baseTree = [
   entry('.prettierrc.json'),
   entry('AGENTS.md'),
   entry('README.md'),
-  entry('assets/icon.svg'),
+  entry('assets/icon.png'),
   entry('astro.config.mjs'),
   entry('package-lock.json'),
   entry('package.json'),

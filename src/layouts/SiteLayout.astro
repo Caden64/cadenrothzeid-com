@@ -46,11 +46,6 @@ const publicProjects = publishedProjects(projects);
 const site = Astro.site!;
 const url = canonical && absoluteUrl(canonical, site);
 const imageUrl = absoluteUrl(image, site);
-const initials = profile.name
-  .split(/\s+/)
-  .map((part) => part[0])
-  .slice(0, 2)
-  .join('');
 const jsonLd = schema && JSON.stringify(schema).replace(/</g, '\\u003c');
 ---
 
@@ -87,7 +82,7 @@ const jsonLd = schema && JSON.stringify(schema).replace(/</g, '\\u003c');
     <meta name="twitter:image" content={imageUrl} />
     <meta name="twitter:image:alt" content={imageAlt} />
     {jsonLd && <script type="application/ld+json" is:inline set:html={jsonLd} />}
-    <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/icons/favicon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" crossorigin="use-credentials" />
     <link
@@ -136,7 +131,7 @@ const jsonLd = schema && JSON.stringify(schema).replace(/</g, '\\u003c');
           aria-label={`${profile.name} — ${home ? 'Back to top' : 'Portfolio'}`}
         >
           <span class="brand-mark" aria-hidden="true">
-            {initials}
+            <img src="/icons/brand-avatar.webp" alt="" width="46" height="46" decoding="async" />
           </span>
           <span class="brand-name">{profile.name}</span>
         </a>
