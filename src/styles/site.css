@@ -109,7 +109,7 @@ button {
   z-index: 200;
   padding: 0.6rem 1rem;
   border-radius: var(--radius-sm);
-  background: var(--pink-fill);
+  background-color: var(--pink-fill);
   color: var(--pink-ink);
   font-weight: 700;
   transition: top 0.16s var(--ease);
@@ -133,7 +133,7 @@ button {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: var(--bg);
+  background-color: var(--bg);
   border-bottom: 1px solid var(--border);
 }
 
@@ -162,7 +162,7 @@ button {
   width: 34px;
   height: 34px;
   border-radius: 0;
-  background: #231621;
+  background-color: #231621;
   border: 1px solid rgba(244, 114, 182, 0.45);
   color: var(--pink-bright);
   font: 800 0.86rem/1 var(--font-mono);
@@ -196,7 +196,7 @@ button {
     color 0.16s ease;
 }
 .nav-link:hover {
-  background: var(--surface);
+  background-color: var(--surface);
   color: var(--text);
 }
 
@@ -207,7 +207,7 @@ button {
   min-height: 44px;
   padding: 0.38rem 0.85rem;
   border-radius: var(--radius-pill);
-  background: var(--pink-fill);
+  background-color: var(--pink-fill);
   color: var(--pink-ink);
   font-size: 0.86rem;
   font-weight: 700;
@@ -216,7 +216,7 @@ button {
     transform 0.18s var(--ease);
 }
 .nav-pill:hover {
-  background: var(--pink-fill-hover);
+  background-color: var(--pink-fill-hover);
   transform: translateY(-1px);
 }
 
@@ -383,7 +383,7 @@ body.is-bento-only .site-main {
   max-width: 100%;
   padding: 0.42rem 0.78rem;
   border-radius: 0;
-  background: var(--chip-surface);
+  background-color: var(--chip-surface);
   border: 1px solid var(--border-strong);
   font: 500 0.86rem/1 var(--font-mono);
   color: var(--text);
@@ -406,7 +406,7 @@ body.is-bento-only .site-main {
 }
 .stack-list a:hover {
   border-color: var(--pink-border);
-  background: var(--accent-hover);
+  background-color: var(--accent-hover);
 }
 
 /* Channel Tiles */
@@ -531,7 +531,7 @@ body.is-bento-only .site-main {
   padding: 0;
   border-radius: var(--radius-pill);
   border: 1px solid var(--pink);
-  background: var(--pink-soft);
+  background-color: var(--pink-soft);
   color: var(--pink-bright);
   transition:
     background-color 0.15s ease,
@@ -582,7 +582,7 @@ body.is-bento-only .site-main {
   padding: 0.55rem 1rem;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
-  background: var(--surface-elevated);
+  background-color: var(--surface-elevated);
   color: var(--text);
   font-size: 0.9rem;
   font-weight: 650;
@@ -598,7 +598,7 @@ body.is-bento-only .site-main {
   transform: translateY(-1px);
 }
 .btn:is([aria-pressed='true'], [data-pressed]) {
-  background: var(--pink-soft);
+  background-color: var(--pink-soft);
   border-color: var(--pink-border);
 }
 .btn-sm {
@@ -606,13 +606,13 @@ body.is-bento-only .site-main {
   font-size: 0.84rem;
 }
 .btn-pink {
-  background: var(--pink-fill);
+  background-color: var(--pink-fill);
   border-color: var(--pink-bright);
   color: var(--pink-ink);
   font-weight: 700;
 }
 .btn-pink:hover {
-  background: var(--pink-fill-hover);
+  background-color: var(--pink-fill-hover);
   border-color: #fbcfe8;
 }
 
@@ -650,7 +650,7 @@ body.is-bento-only .site-main {
   max-width: 100%;
   padding: 0.22rem 0.62rem;
   border-radius: var(--radius-pill);
-  background: var(--pink-soft);
+  background-color: var(--pink-soft);
   border: 1px solid rgba(244, 114, 182, 0.32);
   font: 600 0.73rem/1 var(--font-mono);
   color: var(--pink-bright);
@@ -673,7 +673,7 @@ body.is-bento-only .site-main {
   padding: 0.34rem 0.8rem;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-strong);
-  background: var(--surface);
+  background-color: var(--surface);
   color: var(--text-muted);
   font-size: 0.84rem;
   font-weight: 600;
@@ -688,7 +688,7 @@ body.is-bento-only .site-main {
   color: var(--text);
 }
 .filter-chip:is([aria-pressed='true'], [data-pressed]) {
-  background: var(--pink-fill);
+  background-color: var(--pink-fill);
   border-color: var(--pink-bright);
   color: var(--pink-ink);
 }
@@ -799,7 +799,7 @@ body.is-bento-only .site-main {
   max-width: 100%;
   padding: 0.18rem 0.52rem;
   border-radius: 0;
-  background: var(--chip-surface);
+  background-color: var(--chip-surface);
   border: 1px solid var(--border-strong);
   font: 400 0.72rem/1.2 var(--font-mono);
   color: var(--text-muted);
@@ -824,7 +824,7 @@ body.is-bento-only .site-main {
   padding: 0.32rem 0.72rem;
   border-radius: 0;
   border: 1px solid var(--border-strong);
-  background: var(--surface-elevated);
+  background-color: var(--surface-elevated);
   font-size: 0.84rem;
   font-weight: 650;
   transition:
@@ -845,7 +845,7 @@ body.is-bento-only .site-main {
 .project-card:hover .card-open-btn,
 .card-open-btn:hover {
   border-color: var(--pink);
-  background: var(--pink-soft);
+  background-color: var(--pink-soft);
   color: var(--pink-bright);
 }
 
@@ -922,7 +922,7 @@ body.is-bento-only .site-main {
 }
 .footer-top:hover {
   color: var(--pink-bright);
-  background: var(--surface);
+  background-color: var(--surface);
 }
 
 /* Project post */
@@ -1072,6 +1072,51 @@ body.is-bento-only .site-main {
 :root[data-theme='light'] :is(.tile, .project-card):not(.tile-linkedin) {
   background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%23ab2367%27 fill-opacity=%27.05%27/%3E%3C/svg%3E');
 }
+/* The same 8px dither runs through the top nav, tags and buttons. Small controls use
+   a stronger dot so the pattern still reads at chip size; pink fills take ink dots.
+   These rules set only background-image, so state rules must change
+   background-color (not the shorthand) to keep the pattern. */
+.site-header {
+  background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%23f472b6%27 fill-opacity=%27.08%27/%3E%3C/svg%3E');
+}
+:root[data-theme='light'] .site-header {
+  background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%23ab2367%27 fill-opacity=%27.06%27/%3E%3C/svg%3E');
+}
+.brand-mark,
+.nav-link:hover,
+.icon-button,
+.tag-chip,
+.stack-list :is(a, span),
+.count-pill,
+.role-pill,
+.filter-chip,
+.btn,
+.card-open-btn,
+.copy-pill,
+.footer-top:hover {
+  background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%23f472b6%27 fill-opacity=%27.12%27/%3E%3C/svg%3E');
+}
+:root[data-theme='light']
+  :where(
+    .brand-mark,
+    .nav-link:hover,
+    .icon-button,
+    .tag-chip,
+    .stack-list :is(a, span),
+    .count-pill,
+    .role-pill,
+    .filter-chip,
+    .btn,
+    .card-open-btn,
+    .copy-pill,
+    .footer-top:hover
+  ) {
+  background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%23ab2367%27 fill-opacity=%27.08%27/%3E%3C/svg%3E');
+}
+:root
+  :is(.skip-link, .nav-pill, .btn-pink, .filter-chip:is([aria-pressed='true'], [data-pressed])) {
+  background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%231a0a13%27 fill-opacity=%27.12%27/%3E%3C/svg%3E');
+}
 .brand-mark,
 .btn,
 .nav-pill {
@@ -1169,7 +1214,7 @@ body::before {
   opacity: 0.44;
 }
 :root[data-theme='light'] .brand-mark {
-  background: var(--accent-surface);
+  background-color: var(--accent-surface);
 }
 .icon-button {
   display: inline-grid;
@@ -1178,12 +1223,12 @@ body::before {
   min-height: 44px;
   padding: 0;
   border: 1px solid var(--border);
-  background: var(--surface);
+  background-color: var(--surface);
   color: var(--pink-bright);
 }
 .icon-button:hover,
 .icon-button:is([aria-pressed='true'], [data-pressed]) {
-  background: var(--pink-soft);
+  background-color: var(--pink-soft);
   border-color: var(--pink-border);
 }
 html[data-js] [data-filter-controls][hidden],
@@ -1784,6 +1829,23 @@ html[data-js] .site-nav .icon-button[hidden] {
 }
 
 @media (forced-colors: active) {
+  .site-header,
+  .brand-mark,
+  .nav-link,
+  .nav-pill,
+  .icon-button,
+  .tag-chip,
+  .stack-list :is(a, span),
+  .count-pill,
+  .role-pill,
+  .filter-chip,
+  .btn,
+  .card-open-btn,
+  .copy-pill,
+  .footer-top,
+  .skip-link {
+    background-image: none !important;
+  }
   body::before,
   :is(.tile, .project-card)::before,
   .tile-identity::after,
@@ -2053,6 +2115,13 @@ html[data-js] .site-nav .icon-button[hidden] {
     --pink-border: #666;
     --chip-surface: #fff;
     --border-strong: #666;
+  }
+  .tag-chip,
+  .stack-list :is(a, span),
+  .count-pill,
+  .role-pill,
+  .btn {
+    background-image: none !important;
   }
   body::before,
   .pixel-click {
