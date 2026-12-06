@@ -423,34 +423,6 @@ test(
             await fits(page, '.command-dialog, .command-results a');
             await page.keyboard.press('Escape');
             await expect(page.getByRole('dialog', { name: 'Search the portfolio' })).toBeHidden();
-            await page.getByRole('button', { name: 'Terminal', exact: true }).click();
-            const dialog = page.getByRole('dialog', { name: 'Portfolio terminal' });
-            const input = dialog.getByRole('textbox', { name: 'Terminal command' });
-            await expect(input).toBeFocused();
-            await page.keyboard.press('Control+k');
-            await expect(input).toBeFocused();
-            await expect(page.getByRole('dialog', { name: 'Search the portfolio' })).toBeHidden();
-            await expect(dialog).toContainText('Show commands');
-            await input.fill('ls projects');
-            await input.press('Enter');
-            await expect(dialog.getByRole('link')).toHaveCount(2);
-            await expect(dialog.getByRole('link', { name: longTitle })).toHaveAttribute(
-              'href',
-              '/projects/first-project',
-            );
-            await expect(dialog).not.toContainText('Hidden draft');
-            await fits(page, '.terminal-dialog, .terminal-output a');
-            await input.fill('arbitrary private value');
-            await dialog.getByRole('button', { name: 'Run' }).click();
-            await expect(dialog).toContainText('Command unavailable');
-            await expect(dialog).not.toContainText('arbitrary private value');
-            await input.fill('clear');
-            await input.press('Enter');
-            await expect(dialog.locator('[data-terminal-output]')).toHaveText('Output cleared.');
-            await input.fill('cat stack');
-            await input.press('Escape');
-            await expect(dialog).toBeHidden();
-            await expect(page.getByRole('button', { name: 'Terminal', exact: true })).toBeFocused();
           } finally {
             await context.close();
           }

@@ -154,5 +154,3 @@ Global Privacy Control and Do Not Track disable collection. Visitors can also op
 Project detail views and repository clicks emit `project_viewed` and `project_repo_clicked`, both with `project_slug`. Email link clicks and successful clipboard copies emit `contact_intent` with `method` set to `mailto` or `copy`. After deployment, verify the events and a recording from the production hostname.
 
 Explicit events also cover résumé and social links, tag filtering, filter resets, search use, and previous/next project navigation. Search events contain only bounded query length and result count, never the query text. Tags remain in the URL; free-form search text is stored in the browser history entry, and legacy `?q=` search links are consumed and removed before analytics starts.
-
-The footer's optional portfolio terminal is a local navigation aid with a fixed command list. It does not execute system commands or echo unknown input.

@@ -265,40 +265,6 @@ if (
   });
 }
 
-const terminal = document.querySelector('[data-terminal-dialog]');
-const terminalForm = terminal?.querySelector('[data-terminal-form]');
-const terminalInput = terminal?.querySelector('[data-terminal-input]');
-const terminalOutput = terminal?.querySelector('[data-terminal-output]');
-const terminalCommands = new Map(
-  [...(terminal?.querySelectorAll('[data-terminal-command]') ?? [])].map((template) => [
-    template.dataset.terminalCommand,
-    template,
-  ]),
-);
-const renderTerminal = (query) => {
-  const template =
-    terminalCommands.get(query) ?? terminal.querySelector('[data-terminal-fallback]');
-  terminalOutput.replaceChildren(template.content.cloneNode(true));
-};
-if (
-  installDialog(terminal, () => {
-    terminalInput.closest('ui-input').value = '';
-    renderTerminal('help');
-  })
-) {
-  document.querySelector('[data-terminal-open]').hidden = false;
-  terminalOutput.addEventListener('click', (event) => {
-    if (event.target.closest('a[href]')) terminal.api.setOpen(false);
-  });
-  terminalForm.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const query = terminalInput.value.trim().toLowerCase().replace(/\s+/g, ' ');
-    if (query) renderTerminal(query);
-    terminalInput.closest('ui-input').value = '';
-    terminalInput.focus();
-  });
-}
-
 const gallery = document.querySelector('[data-gallery-dialog]');
 if (gallery) {
   const photos = [...document.querySelectorAll('[data-gallery-image]')];

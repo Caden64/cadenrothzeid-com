@@ -60,7 +60,6 @@ test('an agent can name and drive every homepage control', async ({ page }) => {
   await expectNamed(page, [
     'Search portfolio',
     'Light theme',
-    'Terminal',
     'Copy email address',
     'Search projects',
     'Filter projects by tag',
@@ -128,39 +127,11 @@ test('an agent can open, use and close the command search', desktopOnly, async (
   await expect(dialog).toBeHidden();
 });
 
-test('an agent can run a terminal command', desktopOnly, async ({ page }) => {
-  await open(page, '/');
-  const totalProjects = await page.locator('[data-project-card]').count();
-  await act(page, { ref: 'Terminal', action: 'setOpen', args: [true] });
-  const dialog = page.getByRole('dialog', { name: 'Portfolio terminal' });
-  await expect(dialog).toContainText('Show commands');
-  await expectNamed(page, ['Portfolio terminal', 'Terminal command', 'Run']);
-
-  await act(
-    page,
-    { ref: 'Terminal command', action: 'setValue', args: ['ls projects'] },
-    { ref: 'Run', action: 'press' },
-  );
-  await expect(dialog.locator('[data-terminal-output]').getByRole('link')).toHaveCount(
-    totalProjects,
-  );
-  await expect(dialog.getByRole('textbox', { name: 'Terminal command' })).toHaveValue('');
-  await act(
-    page,
-    { ref: 'Terminal command', action: 'setValue', args: ['cat stack'] },
-    { ref: 'Run', action: 'press' },
-  );
-  await expect(dialog.locator('[data-terminal-output]')).toContainText('Rust');
-
-  await act(page, { ref: 'Portfolio terminal', action: 'press', args: ['Close terminal'] });
-  await expect(dialog).toBeHidden();
-});
-
 test('an agent can copy a project link', desktopOnly, async ({ page, request }) => {
   const [{ slug }] = await (await request.get('/projects.json')).json();
   const href = `/projects/${slug}`;
   await open(page, href);
-  await expectNamed(page, ['Search portfolio', 'Light theme', 'Terminal', 'Copy link']);
+  await expectNamed(page, ['Search portfolio', 'Light theme', 'Copy link']);
   await act(page, { ref: 'Copy link', action: 'press' });
   await expect(page.getByRole('region', { name: 'Notifications' })).toContainText(
     'Project link copied to clipboard',
@@ -181,12 +152,7 @@ test(
       await route.fulfill({ response });
     });
     await open(page, 'https://caden.rothzeid.com/privacy');
-    await expectNamed(page, [
-      'Search portfolio',
-      'Light theme',
-      'Terminal',
-      'Opt out of analytics',
-    ]);
+    await expectNamed(page, ['Search portfolio', 'Light theme', 'Opt out of analytics']);
     await act(page, { ref: 'Opt out of analytics', action: 'setPressed', args: [true] });
     const optOut = page.getByRole('button', { name: 'Opt out of analytics' });
     await expect(optOut).toHaveAttribute('aria-pressed', 'true');

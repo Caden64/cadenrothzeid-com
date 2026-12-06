@@ -67,13 +67,6 @@ test('generated deployment CSP permits core site interactions', desktopOnly, asy
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.getByRole('button', { name: 'Copy email address' }).click();
   await expect(page.getByRole('region', { name: 'Notifications' })).toContainText('Email copied');
-  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
-  const terminal = page.getByRole('dialog', { name: 'Portfolio terminal' });
-  await terminal.getByRole('textbox', { name: 'Terminal command' }).fill('cat stack');
-  await terminal.getByRole('button', { name: 'Run' }).click();
-  await expect(terminal.locator('[data-terminal-output]')).toContainText('Rust');
-  await page.keyboard.press('Escape');
-  await expect(terminal).toBeHidden();
   // ui-sdk only styles itself through adopted sheets under this policy.
   expect(await page.evaluate(() => document.adoptedStyleSheets.length)).toBeGreaterThan(0);
   await expect(page.locator('#tag-filter-bar')).toHaveCSS('display', 'flex');

@@ -2,7 +2,6 @@
 import '../styles/site.css';
 import CommandSearch from '../components/CommandSearch.astro';
 import Icon from '../components/Icon.astro';
-import PortfolioTerminal from '../components/PortfolioTerminal.astro';
 import { absoluteUrl, getProfilePages, getSiteContent, publishedProjects } from '../lib/site';
 
 interface Props {
@@ -181,17 +180,6 @@ const jsonLd = schema && JSON.stringify(schema).replace(/</g, '\\u003c');
       <div class="container footer-inner">
         <span class="footer-brand">{profile.name}</span>
         <div class="footer-links">
-          <ui-dialog-trigger for="portfolio-terminal">
-            <button
-              class="footer-top"
-              type="button"
-              aria-haspopup="dialog"
-              data-terminal-open
-              hidden
-            >
-              Terminal
-            </button>
-          </ui-dialog-trigger>
           <a class="footer-top" href="/privacy">
             Privacy
           </a>
@@ -214,7 +202,6 @@ const jsonLd = schema && JSON.stringify(schema).replace(/</g, '\\u003c');
       }))}
       contact={Boolean(profile.email || profile.github || profile.linkedin || profile.resume)}
     />
-    <PortfolioTerminal profile={profile} projects={publicProjects} />
     <ui-toast-region id="live-toast" class="toast">
       <template>
         <ui-toast>
