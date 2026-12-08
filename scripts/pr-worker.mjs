@@ -141,7 +141,6 @@ export async function publishPreview(
         ],
         {
           cwd: directory,
-          // Hiding the banner also skips Wrangler's npm update check.
           env: {
             WRANGLER_HIDE_BANNER: 'true',
             ...process.env,
@@ -310,7 +309,6 @@ async function inspectPreviewEnvironment(name) {
   const configureDomain = async () => {
     await protectPreviews(apps);
     if (atHost.result[0]?.previews_enabled !== true) {
-      // Attach only the preview hostname; never upload or deploy a production version.
       await accountRequest('/workers/domains', 'PUT', {
         hostname: previewDomain,
         service: worker,
@@ -427,7 +425,6 @@ async function publishAndVerify(directory, number, publish, verify, withdrawOnEx
 }
 
 async function stagePreview(directory, options = {}) {
-  // Lazy so PR cleanup can run without installed packages (deployment-assets needs parse5).
   const { copyAssets, extractGitAssets, stagedFingerprint, writeAssetHeaders } =
     await import('./deployment-assets.mjs');
   const assetsDirectory = join(directory, 'assets');
@@ -556,8 +553,7 @@ export async function deleteLegacyPreview(number, apps) {
       throw new Error(`A Worker Route also uses ${target.worker}. Review it before cleanup.`);
     }
 
-    // Wrangler deletes the service with the custom domain still attached. Keep the
-    // ownership evidence and Access app in place if service deletion fails.
+    // Wrangler deletes the service with the custom domain still attached.
     await legacyWorkerRequest(target.worker, 'DELETE');
     const remaining = await workerDomain(target);
     if (remaining) {

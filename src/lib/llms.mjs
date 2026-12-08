@@ -7,7 +7,7 @@ import { projectHref, projectMarkdownHref } from './content.mjs';
 
 /** @param {string} value */
 export function markdownText(value) {
-  return value.replace(/\s+/g, ' ').replace(/[\\`*_{}\[\]()<>!#]/g, '\\$&');
+  return value.replace(/\s+/g, ' ').replace(/[\\`*_{}[\]()<>!#]/g, '\\$&');
 }
 
 /**

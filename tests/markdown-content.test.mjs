@@ -653,8 +653,8 @@ slug: Invalid Slug
   });
 }
 
-// scripts/ci-validate.sh sets CI_SERIAL=1 on small runners. There the dev server, build and sync
-// checks run one at a time, because side by side they starve the dev server past its timeout.
+// On small runners (CI_SERIAL=1) the dev server, build and sync checks run one at a time,
+// because side by side they starve the dev server past its timeout.
 const serialCi = process.env.CI_SERIAL === '1';
 
 test(

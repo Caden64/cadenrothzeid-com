@@ -1,6 +1,4 @@
-// Repository rules that used to live only in prose instructions for people and agents.
-// Not registered in scripts/ci-cache.mjs on purpose: it reads the whole tree, so it hashes
-// against the full tree and reruns on every change.
+// Repository rules for people and agents, enforced as tests.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -64,7 +62,6 @@ test('the CI container matches the installed Playwright version and is digest-pi
   assert.equal(lock.packages['node_modules/@playwright/test'].version, match[1]);
 });
 
-// PR closure skips `npm ci`, so pr-worker.mjs must load with no installed packages.
 test('pr-worker.mjs statically imports only Node built-ins and local files', () => {
   const staticImport =
     /(?:^|\n)\s*(?:import|export)\b[^;]*?\bfrom\s*['"]([^'"]+)['"]|(?:^|\n)\s*import\s*['"]([^'"]+)['"]/g;

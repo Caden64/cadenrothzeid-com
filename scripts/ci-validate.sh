@@ -6,16 +6,14 @@
 #   plan    run the comma-separated tasks listed in $CI_TASKS
 #
 # DAG execution (two phases to avoid CPU/browser contention on small runners):
-# - Phase 1 (t=0): run format:check, light unit tests, heavy unit tests, and astro build
+# - Phase 1 (t=0): run format:check, lint, light unit tests, heavy unit tests, and astro build
 #   concurrently (unit tests build fixtures in temp directories and never read portfolio/dist
-#   or .astro). Starting heavy units at t=0 alongside the build — rather than deferring them
-#   until after post-build checks — minimizes wall-clock time (two serial phases instead of
-#   three) while eliminating overlap with post-build checks.
-# - Barrier: wait for astro build, and before starting
-#   any post-build check wait for heavy unit tests to finish so their Astro fixture builds and
-#   Chromium instances never compete with Playwright e2e or astro check.
+#   or .astro). Heavy units start beside the build so the run needs only two phases.
+# - Barrier: wait for astro build, and before starting any post-build check wait for heavy unit
+#   tests to finish so their Astro fixture builds and Chromium instances never compete with
+#   Playwright e2e or astro check.
 # - Phase 2: launch post-build checks (types, content, workers, e2e) concurrently while light
-#   unit tests and format:check (if still running) finish alongside them.
+#   unit tests, format:check and lint (if still running) finish alongside them.
 # - Finalize: wait for all remaining launched jobs (including heavy unit tests even if build
 #   failed) and emit grouped logs cleanly.
 #
@@ -23,9 +21,8 @@
 # a build in the same run, so no check reads a missing or leftover build.
 #
 # Serial mode: on a runner with one CPU or under 2 GB of memory, overlapping jobs starve each
-# other (the Astro dev server in the Markdown tests timed out on a 1-vCPU, 1 GB runner). There
-# every job runs alone, in the same order and with the same barriers, and `node --test` runs one
-# file at a time. CI_SERIAL is exported so tests can run their own subtests one at a time too.
+# other, so every job runs alone, in the same order and with the same barriers, and `node --test`
+# runs one file at a time. CI_SERIAL is exported so tests can run their own subtests one at a time.
 # Set CI_SERIAL=1 or CI_SERIAL=0 to override the detection.
 set -euo pipefail
 
@@ -68,6 +65,7 @@ is_heavy_unit() {
 
 mode="${1:-full}"
 need_format=0
+need_lint=0
 need_build=0
 need_types=0
 need_content=0
@@ -83,6 +81,7 @@ case "$mode" in
     ;;
   full)
     need_format=1
+    need_lint=1
     need_build=1
     need_types=1
     need_content=1
@@ -99,6 +98,7 @@ case "$mode" in
       case "$task" in
         '') ;;
         format) need_format=1 ;;
+        lint) need_lint=1 ;;
         build) need_build=1 ;;
         types) need_types=1 ;;
         content) need_content=1 ;;
@@ -201,13 +201,15 @@ has_light_units=$((${#light_unit_cmd[@]} > 0 ? 1 : 0))
 has_heavy_units=$((${#heavy_unit_cmd[@]} > 0 ? 1 : 0))
 
 # Fast path: single non-build task runs directly without temp-dir/subshell overhead.
-total_tasks=$((need_format + need_build + has_light_units + has_heavy_units + ${#post_cmds[@]}))
+total_tasks=$((need_format + need_lint + need_build + has_light_units + has_heavy_units + ${#post_cmds[@]}))
 if [[ $total_tasks -eq 0 ]]; then
   exit 0
 fi
 if [[ $total_tasks -eq 1 && $need_build -eq 0 ]]; then
   if [[ $need_format -eq 1 ]]; then
     exec npm run format:check
+  elif [[ $need_lint -eq 1 ]]; then
+    exec npm run lint
   elif [[ $has_light_units -eq 1 ]]; then
     exec "${light_unit_cmd[@]}"
   elif [[ $has_heavy_units -eq 1 ]]; then
@@ -265,6 +267,9 @@ build_idx=-1
 heavy_idx=-1
 if [[ $need_format -eq 1 ]]; then
   launch "npm run format:check" npm run format:check
+fi
+if [[ $need_lint -eq 1 ]]; then
+  launch "npm run lint" npm run lint
 fi
 if [[ $has_light_units -eq 1 ]]; then
   launch "$light_unit_label" "${light_unit_cmd[@]}"

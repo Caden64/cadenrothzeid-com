@@ -31,6 +31,7 @@ export function validatePath(path) {
     }
     if (
       !part ||
+      // oxlint-disable-next-line no-control-regex -- rejects control characters on purpose
       /[\\:<>"|?*\u0000-\u001f\u007f]|[ .]$/.test(part) ||
       /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part)
     ) {
@@ -106,7 +107,6 @@ async function writeAssets(destination, assets, write) {
   for (const directory of new Set(assets.map((asset) => dirname(join(destination, asset.path)))))
     await mkdir(directory, { recursive: true });
   // The inventory rejects duplicate paths, so every write targets a distinct new file.
-  // Settle every write before reporting a failure so callers never clean up mid-write.
   const results = await Promise.allSettled(
     assets.map((asset) => write(asset, join(destination, asset.path))),
   );
@@ -164,7 +164,6 @@ export async function extractGitAssets(tree, destination, cwd = process.cwd()) {
     throw new Error('Expected a Git object ID for the static asset tree.');
   const git = (args, maxBuffer) =>
     execFileSync('git', args, { cwd, maxBuffer, stdio: ['ignore', 'pipe', 'inherit'] });
-  // Read metadata before expanding any file. Do not use checkout, archive, or attributes.
   const raw = git(['ls-tree', '-rlz', tree], 1024 * 1024);
   const entries = new TextDecoder('utf-8', { fatal: true }).decode(raw).split('\0');
   entries.pop();
@@ -186,8 +185,6 @@ export async function extractGitAssets(tree, destination, cwd = process.cwd()) {
   return assets;
 }
 
-// Read every blob through one `git cat-file --batch` process instead of one process per file.
-// Like `cat-file blob`, batch mode returns raw object bytes without filters or attributes.
 function readGitBlobs(assets, cwd) {
   const expected = new Map(assets.map(({ oid, size }) => [oid, size]));
   if (!expected.size) return expected;

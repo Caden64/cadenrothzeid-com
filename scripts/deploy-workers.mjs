@@ -21,7 +21,6 @@ async function inspectBuild() {
 }
 
 export async function stageWorker(directory, environment, publicProduction, hashes, assets) {
-  // Lazy so PR cleanup, which only needs `wrangler`, can run without installed packages.
   const { copyAssets, writeAssetHeaders } = await import('./deployment-assets.mjs');
   const assetsDirectory = join(directory, 'assets');
   const inventory = await copyAssets(source, assetsDirectory, await assets);
@@ -46,7 +45,6 @@ export async function stageWorker(directory, environment, publicProduction, hash
 
 function run(command, args) {
   return new Promise((resolve, reject) => {
-    // The banner's npm update check is a registry request on every run; skip it unless overridden.
     const env = { WRANGLER_HIDE_BANNER: 'true', ...process.env };
     const child = spawn(command, args, { cwd: root, env, stdio: 'inherit' });
     child.on('error', reject);

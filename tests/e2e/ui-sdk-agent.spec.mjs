@@ -289,7 +289,6 @@ test(
         configurable: true,
         writable: true,
         value: {
-          // ui-sdk chains .catch() on registerTool(), so the stub returns a Promise.
           registerTool(tool, options) {
             registered.push({ tool, options });
             return Promise.resolve();

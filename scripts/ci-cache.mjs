@@ -49,6 +49,7 @@ const KNOWN_EXACT_PATHS = new Set([
   '.gitattributes',
   '.gitignore',
   '.npmrc',
+  '.oxlintrc.json',
   '.prettierignore',
   '.prettierrc.json',
   'astro.config.mjs',
@@ -69,7 +70,15 @@ const KNOWN_EXACT_PATHS = new Set([
   'wrangler.json',
 ]);
 
-const KNOWN_PREFIXES = ['src/', 'public/', 'assets/', 'previews/', 'tests/e2e/', 'worker/'];
+const KNOWN_PREFIXES = [
+  'lint/',
+  'src/',
+  'public/',
+  'assets/',
+  'previews/',
+  'tests/e2e/',
+  'worker/',
+];
 const UNIT_TEST_FILE = /^tests\/([^/]+)\.test\.mjs$/;
 
 export function isKnownClassifiedPath(path) {
@@ -131,6 +140,9 @@ const CORE_TASK_MATCHERS = {
     path === '.prettierignore' ||
     path === 'package.json' ||
     path === 'package-lock.json',
+  // The rules in lint/rules/ also read wrangler.json, stylesheets, shell scripts and any file a
+  // test references, so lint depends on every file except documentation.
+  lint: (path) => !isDocumentationPath(path),
   build: (path) => isBuildInput(path) || path === 'scripts/ci-validate.sh' || path === '.gitignore',
   types: (path) =>
     (path.startsWith('src/') &&
@@ -235,9 +247,8 @@ const KNOWN_UNIT_TEST_MATCHERS = {
     path.startsWith('worker/') ||
     path === 'wrangler.json' ||
     path === 'package-lock.json',
-  // Reads check-content.mjs and its imports, the site layout, the checkout attributes, the
-  // Playwright port, ci-validate.sh, and the Forgejo client and stale-event guard in
-  // pr-preview.sh and the workflow.
+  // Also runs scripts/ci-validate.sh through bash and reads .gitattributes through
+  // `git check-attr`, which portfolio/scripts-ci-task-inputs cannot detect.
   'unit:bug-regressions': (path) =>
     path === 'tests/bug-regressions.test.mjs' ||
     path === 'scripts/check-content.mjs' ||
@@ -646,8 +657,8 @@ function mark() {
   const stateHit = env.STATE_HIT === 'true';
 
   const { state: verified } = readRestoredState(secret, environment);
-  const nextTasks = validated ? taskHashes(gitTreeEntries()) : { ...(verified?.tasks ?? {}) };
-  const nextDeploys = { ...(verified?.deploys ?? {}) };
+  const nextTasks = validated ? taskHashes(gitTreeEntries()) : { ...verified?.tasks };
+  const nextDeploys = { ...verified?.deploys };
   if (deployed && deployBranch && currentDeployKey) {
     nextDeploys[`deploy:${deployBranch}`] = currentDeployKey;
   }

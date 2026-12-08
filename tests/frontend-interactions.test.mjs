@@ -234,8 +234,8 @@ async function fits(page, selector) {
   expect(overflowing, `Unexpected horizontal overflow for ${selector}`).toEqual([]);
 }
 
-// scripts/ci-validate.sh sets CI_SERIAL=1 on small runners, where overlapping subtests starve
-// each other. Running them one at a time there takes longer, so the suite gets more time.
+// On small runners (CI_SERIAL=1) overlapping subtests starve each other. Running them one at a
+// time there takes longer, so the suite gets more time.
 const serialCi = process.env.CI_SERIAL === '1';
 
 test(

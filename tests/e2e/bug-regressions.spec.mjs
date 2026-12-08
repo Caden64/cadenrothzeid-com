@@ -7,11 +7,9 @@ import fc from 'fast-check';
 const desktopOnly = { tag: '@desktop-only' };
 
 test(
-  'the identity tile background covers every pointer parallax offset (#22)',
+  'the identity tile background covers every pointer parallax offset',
   desktopOnly,
   async ({ page }) => {
-    // #22: the dither layer had `inset: 0` while the pointer shifted it up to 8px, exposing a gap
-    // at the tile's right or bottom edge.
     test.setTimeout(120_000);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto('/');
@@ -68,11 +66,9 @@ test(
 );
 
 test(
-  'copy feedback and its toast follow the latest click for any click timing (#14, #13)',
+  'copy feedback and its toast follow the latest click for any click timing',
   desktopOnly,
   async ({ page }) => {
-    // #14: the label's reset timer from an earlier click could clear "Copied" right after a
-    // later click. #13: the toast region showed as an empty box when it had no message.
     test.setTimeout(180_000);
     const labelMs = 2000;
     const toastMs = 2400;
@@ -106,7 +102,6 @@ test(
         async (gaps, tail) => {
           await page.goto('/');
           await expect(copy).toBeVisible();
-          // Freeze time after loading so click and assertion latency cannot consume a window.
           const now = await page.evaluate(() => Date.now());
           await page.clock.pauseAt(now + 60_000);
           await copy.click();
@@ -130,8 +125,6 @@ test(
   'every dithered block shares one dot grid and repeats the cursor halo',
   desktopOnly,
   async ({ page }) => {
-    // The halo used to light only tiles and project cards; other opaque dithered blocks hid it,
-    // and each block's resting dots started at its own corner, off the halo's grid.
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto('/');
     const frames = () =>

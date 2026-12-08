@@ -1,5 +1,6 @@
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const urlScheme = /^[a-z][a-z0-9+.-]*:/i;
+// oxlint-disable-next-line no-control-regex -- rejects control characters on purpose
 const unsafeUrlCharacter = /[\s\\\u0000-\u001f\u007f]/u;
 const hasText = (value) => typeof value === 'string' && Boolean(value.trim());
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
@@ -57,6 +58,7 @@ export function publicPath(value) {
   try {
     for (const segment of pathname.split('/')) {
       const decoded = decodeURIComponent(segment);
+      // oxlint-disable-next-line no-control-regex -- rejects control characters on purpose
       if (decoded === '..' || /[\\/\u0000-\u001f\u007f]/u.test(decoded)) return null;
     }
     const url = new URL(href.replace(/^\.\//, ''), 'https://portfolio.invalid');

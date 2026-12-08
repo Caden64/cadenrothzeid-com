@@ -304,8 +304,7 @@ body.is-bento-only .site-main {
 .tile-identity::after {
   content: '';
   position: absolute;
-  /* Bleed past the clipped tile edges by the max pointer shift (8px) so the
-     parallax translate never exposes a gap on the right or bottom. */
+  /* Bleed by the max pointer shift (8px) so the parallax never exposes an edge. */
   inset: -8px;
   z-index: -1;
   pointer-events: none;
@@ -1169,8 +1168,7 @@ body.is-bento-only .site-main {
   box-shadow: 4px 4px 0 var(--shadow);
 }
 /* A faint ordered dither echoes the pink LinkedIn tile on the other blocks. The 2px
-   dots cover 1/8 of the surface; even on a dot the dimmest text keeps 5.5:1.
-   Only background-image is set, so hover background-color changes keep it. */
+   dots cover 1/8 of the surface; even on a dot the dimmest text keeps 5.5:1. */
 :is(.tile, .project-card):not(.tile-linkedin) {
   background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%23f472b6%27 fill-opacity=%27.06%27/%3E%3C/svg%3E');
 }
@@ -1178,9 +1176,7 @@ body.is-bento-only .site-main {
   background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%23ab2367%27 fill-opacity=%27.05%27/%3E%3C/svg%3E');
 }
 /* The same 8px dither runs through the top nav, tags and buttons. Small controls use
-   a stronger dot so the pattern still reads at chip size; pink fills take ink dots.
-   These rules set only background-image, so state rules must change
-   background-color (not the shorthand) to keep the pattern. */
+   a stronger dot so the pattern still reads at chip size; pink fills take ink dots. */
 .site-header {
   background-image: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%278%27 height=%278%27%3E%3Cpath d=%27M0 0h2v2H0zM4 4h2v2H4z%27 fill=%27%23f472b6%27 fill-opacity=%27.08%27/%3E%3C/svg%3E');
 }
@@ -2095,7 +2091,7 @@ html[data-js] .site-nav .icon-button[hidden] {
   object-fit: contain;
 }
 /* Pin the palette near the top so filtering grows and shrinks it downward
-   instead of re-centering it (which moved the input under the cursor). */
+   instead of re-centering it. */
 .command-dialog {
   --command-top: min(14dvh, 8rem);
   margin-top: var(--command-top);

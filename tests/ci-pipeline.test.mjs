@@ -32,6 +32,7 @@ const baseTree = [
   entry('.editorconfig'),
   entry('.forgejo/workflows/cloudflare.yml'),
   entry('.gitignore'),
+  entry('.oxlintrc.json'),
   entry('.prettierignore'),
   entry('.prettierrc.json'),
   entry('AGENTS.md'),
@@ -149,6 +150,7 @@ test('per-task hashing isolates changes precisely and fails closed on unknown fi
       'content',
       'e2e',
       'format',
+      'lint',
       'types',
       'unit:ci-pipeline',
       'unit:markdown-content',
@@ -162,6 +164,7 @@ test('per-task hashing isolates changes precisely and fails closed on unknown fi
     'content',
     'e2e',
     'format',
+    'lint',
     'unit:ci-pipeline',
     'unit:frontend-interactions',
     'unit:markdown-content',
@@ -172,6 +175,7 @@ test('per-task hashing isolates changes precisely and fails closed on unknown fi
     'content',
     'e2e',
     'format',
+    'lint',
     'unit:ci-pipeline',
     'unit:frontend-interactions',
     'unit:markdown-content',
@@ -181,22 +185,29 @@ test('per-task hashing isolates changes precisely and fails closed on unknown fi
   // E2E test edits skip build, types, content, workers, and unrelated unit tests.
   assert.deepEqual(
     changedTasks(before, taskHashes(mutateEntry(baseTree, 'tests/e2e/portfolio.spec.mjs'))),
-    ['e2e', 'format', 'unit:ci-pipeline'],
+    ['e2e', 'format', 'lint', 'unit:ci-pipeline'],
   );
 
-  // Worker proxy edits only rerun format, workers, ci-pipeline, and worker-proxy.
+  // Worker proxy edits only rerun format, lint, workers, ci-pipeline, and worker-proxy.
   assert.deepEqual(changedTasks(before, taskHashes(mutateEntry(baseTree, 'worker/index.js'))), [
     'format',
+    'lint',
     'unit:ci-pipeline',
     'unit:worker-proxy',
     'workers',
   ]);
 
-  // Single unit test edits only rerun format, that unit test, and ci-pipeline.
+  // Single unit test edits only rerun format, lint, that unit test, and ci-pipeline.
   assert.deepEqual(
     changedTasks(before, taskHashes(mutateEntry(baseTree, 'tests/infra.test.mjs'))),
-    ['format', 'unit:ci-pipeline', 'unit:infra'],
+    ['format', 'lint', 'unit:ci-pipeline', 'unit:infra'],
   );
+
+  // Linter configuration edits only rerun lint and formatting.
+  assert.deepEqual(changedTasks(before, taskHashes(mutateEntry(baseTree, '.oxlintrc.json'))), [
+    'format',
+    'lint',
+  ]);
 
   // Unknown unit test files are auto-discovered and fail closed against the full tree.
   const withNewTest = [...baseTree, entry('tests/new-feature.test.mjs')];
@@ -297,7 +308,7 @@ test('signed CI state verifies round-trip and rejects tampering or environment m
     verified,
   );
   assert.equal(e2ePlan.scope, 'partial');
-  assert.deepEqual(e2ePlan.tasks, ['format', 'e2e', 'unit:ci-pipeline']);
+  assert.deepEqual(e2ePlan.tasks, ['format', 'lint', 'e2e', 'unit:ci-pipeline']);
 
   const coldPlan = planValidation(hashes, null);
   assert.equal(coldPlan.scope, 'none');

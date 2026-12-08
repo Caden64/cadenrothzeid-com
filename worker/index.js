@@ -1,6 +1,4 @@
-// First-party PostHog proxy. Wrangler runs this Worker only for PROXY_PREFIX paths
-// (assets.run_worker_first); every other request is served as a static asset.
-// Workers reject non-handler named exports, so keep these module-private.
+// First-party PostHog proxy.
 const PROXY_PREFIX = '/e';
 const API_HOST = 'https://us.i.posthog.com';
 const ASSET_HOST = 'https://us-assets.i.posthog.com';
@@ -17,7 +15,7 @@ async function retrieveAsset(request, target, ctx) {
 async function forwardRequest(request, target) {
   const headers = new Headers(request.headers);
   headers.delete('cookie');
-  // Forward PostHog project keys, which the SDK sends as a Bearer token; strip other credentials.
+  // Keep PostHog project keys, which the SDK sends as a Bearer token.
   if (!/^Bearer ph[csx]_/.test(headers.get('authorization') ?? '')) headers.delete('authorization');
   // Keep visitor geolocation accurate instead of reporting Cloudflare's data centers.
   headers.set('X-Forwarded-For', request.headers.get('CF-Connecting-IP') ?? '');

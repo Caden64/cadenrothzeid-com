@@ -9,7 +9,6 @@ type Font = Extract<ReturnType<typeof create>, { isCollection: false }>;
 let bundledFonts: Promise<Font[]> | undefined;
 
 function fonts() {
-  // Rasterize outlines from the checked-in fonts so OS font discovery cannot alter the PNG.
   return (bundledFonts ??= Promise.all(
     ['bricolagegrotesque', 'jetbrainsmono'].map(async (name) => {
       const font = create(await readFile(`public/fonts/${name}.woff2`));

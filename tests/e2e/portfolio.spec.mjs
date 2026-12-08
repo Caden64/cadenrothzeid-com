@@ -15,7 +15,6 @@ test('copy feedback resets after repeated clicks', { tag: '@desktop-only' }, asy
   const copy = page.getByRole('button', { name: 'Copy email address' });
   const label = copy.locator('[data-copy-label]');
   await expect(copy).toBeVisible();
-  // Freeze time after loading so click and assertion latency cannot consume the reset window.
   const now = await page.evaluate(() => Date.now());
   await page.clock.pauseAt(now + 60_000);
   await copy.click();

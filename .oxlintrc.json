@@ -1,0 +1,50 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": {
+    "correctness": "error"
+  },
+  "env": {
+    "browser": true,
+    "node": true,
+    "es2024": true
+  },
+  "rules": {
+    "no-unused-vars": [
+      "error",
+      {
+        "ignoreRestSiblings": true
+      }
+    ],
+    "portfolio/ci-access-validate-before-mutate": "error",
+    "portfolio/ci-api-responses-through-request-json": "error",
+    "portfolio/ci-playwright-checkout-port": "error",
+    "portfolio/ci-worker-delete-before-detach": "error",
+    "portfolio/ci-wrangler-structured-output": "error",
+    "portfolio/regress-heavy-unit-tests-partitioned": "error",
+    "portfolio/regress-preview-host-exact-match": "error",
+    "portfolio/scripts-ci-task-inputs": "error",
+    "portfolio/scripts-git-raw-object-reads": "error",
+    "portfolio/scripts-pr-cleanup-static-imports": "error",
+    "portfolio/scripts-pr-worker-preview-only": "error",
+    "portfolio/scripts-settle-concurrent-writes": "error",
+    "portfolio/scripts-wrangler-hide-banner": "error",
+    "portfolio/site-cancellable-timers": "error",
+    "portfolio/site-dither-background-longhand": "error",
+    "portfolio/site-pointer-parallax-bleed": "error",
+    "portfolio/src-analytics-proxy-hosts": "error",
+    "portfolio/src-analytics-sdk-in-try": "error",
+    "portfolio/src-ci-env-exported-by-validate": "error",
+    "portfolio/src-pointer-halo-css-sync": "error",
+    "portfolio/src-social-image-outlined-text": "error",
+    "portfolio/src-web-storage-in-try": "error",
+    "portfolio/src-worker-default-export-only": "error",
+    "portfolio/src-worker-proxy-route": "error",
+    "portfolio/src-worker-strip-credentials": "error",
+    "portfolio/tests-bounded-process-property-runs": "error",
+    "portfolio/tests-clock-pause-after-load": "error",
+    "portfolio/tests-no-bare-bash-spawn": "error",
+    "portfolio/tests-register-tool-stub-returns-promise": "error",
+    "portfolio/tests-whole-tree-tests-unregistered": "error"
+  },
+  "jsPlugins": ["./lint/portfolio-plugin.mjs"]
+}

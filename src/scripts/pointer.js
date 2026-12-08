@@ -4,7 +4,6 @@ const motion = window.matchMedia(
 const root = document.documentElement;
 const surfaces = '.tile, .project-card, .post-media, .empty-card';
 // Dithered blocks that repaint the cursor halo over their own background.
-// Keep in step with the halo layer rules in site.css.
 const haloSurfaces = [
   '.tile',
   '.project-card',
@@ -25,7 +24,6 @@ const haloSurfaces = [
   '.footer-top',
   '.empty-card',
 ].join(', ');
-// Every block with a resting dither, including ones that never host a halo layer.
 const ditherSurfaces = `${haloSurfaces}, .brand-mark, .card-open-btn`;
 const haloRadius = 180;
 const haloProps = ['--halo-x', '--halo-y'];

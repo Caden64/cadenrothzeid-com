@@ -144,9 +144,7 @@ if (themeToggle) {
     setTheme(light);
     try {
       localStorage.setItem('portfolio-theme', light ? 'light' : 'dark');
-    } catch {
-      // Theme still applies on this page if local storage is unavailable.
-    }
+    } catch {}
   });
   window.addEventListener('storage', (event) => {
     if (event.key === 'portfolio-theme') setTheme(event.newValue === 'light');

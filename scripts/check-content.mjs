@@ -28,7 +28,7 @@ function checkLink(files, href, page) {
 export function checkHtml(files, source, page) {
   for (const { tagName, attrs } of htmlElements(source)) {
     const attributes = new Map(attrs.map(({ name, value }) => [name, value]));
-    // #18: without credentials the manifest request carries no Access cookie and is redirected.
+    // Without credentials, the manifest request carries no Access cookie and is redirected.
     if (
       tagName === 'link' &&
       attributes.get('rel')?.split(/\s+/).includes('manifest') &&

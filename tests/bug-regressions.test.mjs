@@ -1,7 +1,6 @@
-// One property-based test per bug this repository has fixed. Each test names the commit or PR
-// that fixed the bug and checks the invariant it restored over generated inputs, so a regression
-// is caught even when it doesn't reproduce the exact example that first exposed the bug.
-// Browser-only fixes live in tests/e2e/bug-regressions.spec.mjs.
+// Property-based tests of invariants the deployment and CI code must keep. Each checks its
+// invariant over generated inputs rather than a single example.
+// Browser-only invariants live in tests/e2e/bug-regressions.spec.mjs.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -66,7 +65,7 @@ const parses = (text) => {
   }
 };
 
-// --- a4c5e27, f6a73ba (#9): Cloudflare and Forgejo responses -------------------------------
+// --- Cloudflare and Forgejo API responses ---
 
 const nullBodyStatuses = new Set([204, 205, 304]);
 const httpMethod = fc.constantFrom('GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE');
@@ -77,9 +76,7 @@ const responseBody = fc.oneof(
   fc.constantFrom('null', '<!doctype html><title>502 Bad Gateway</title>', 'upstream reset'),
 );
 
-test('requestJson rejects any non-JSON or failed body with its HTTP status, never a SyntaxError (#9)', async () => {
-  // #9: an HTML 502 threw a bare SyntaxError without the status, and a JSON `null` body
-  // crashed on `data.success` with a TypeError.
+test('requestJson rejects any non-JSON or failed body with its HTTP status, never a SyntaxError', async () => {
   await fc.assert(
     fc.asyncProperty(
       httpMethod,
@@ -122,8 +119,7 @@ test('requestJson rejects any non-JSON or failed body with its HTTP status, neve
   );
 });
 
-test('requestJson treats any empty successful DELETE or 204 response as done (a4c5e27)', async () => {
-  // a4c5e27: Access cleanup called response.json() on a 204 DELETE and threw.
+test('requestJson treats any empty successful DELETE or 204 response as done', async () => {
   const emptySuccess = fc.oneof(
     fc.tuple(fc.constant('DELETE'), fc.integer({ min: 200, max: 299 })),
     fc.tuple(httpMethod, fc.constant(204)),
@@ -145,7 +141,7 @@ test('requestJson treats any empty successful DELETE or 204 response as done (a4
   );
 });
 
-// --- 058f24d (#11), f6a73ba (#9): Wrangler's structured preview output ---------------------
+// --- Wrangler's structured preview output ---
 
 function previewRecord(name) {
   return fc.record({
@@ -191,13 +187,12 @@ function withRecord(noise, record, at) {
 async function publishWithOutput(directory, number, output) {
   return publishPreview(directory, number, (_executable, _args, options) => {
     writeFileSync(options.env.WRANGLER_OUTPUT_FILE_PATH, output);
-    // #11: Wrangler prints asset progress and a different JSON shape on stdout.
+    // Wrangler prints asset progress and a different JSON shape on stdout.
     return '🌀 Building list of assets...\n{"preview":{"urls":[]}}';
   });
 }
 
-test('publishPreview finds the one preview record among any other JSONL records (#11)', async (t) => {
-  // #11: the result was parsed from stdout, which also carries asset progress.
+test('publishPreview finds the one preview record among any other JSONL records', async (t) => {
   sandbox(t);
   const directory = await mkdtemp(join(tmpdir(), 'portfolio-property-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
@@ -215,9 +210,8 @@ test('publishPreview finds the one preview record among any other JSONL records 
   );
 });
 
-test('publishPreview rejects every malformed or ambiguous preview record (#11, #9)', async (t) => {
-  // #9: a record whose preview_id was the preview *name* was accepted, so withdrawal could
-  // delete by name instead of by the published ID.
+test('publishPreview rejects every malformed or ambiguous preview record', async (t) => {
+  // A preview_id equal to the preview name is refused: withdrawal deletes by the published ID.
   sandbox(t);
   const directory = await mkdtemp(join(tmpdir(), 'portfolio-property-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
@@ -247,12 +241,11 @@ test('publishPreview rejects every malformed or ambiguous preview record (#11, #
   );
 });
 
-// --- f6a73ba (#9), 857dfbf (#13): which preview URLs may be live ---------------------------
+// --- Which preview URLs may be live ---
 
 const slash = fc.constantFrom('', '/');
 
-test('verifyPreviewUrls accepts the PR URL and any single-label deployment host (#13)', async () => {
-  // #13: short deployment IDs such as https://bc875db9.previews.rothzeid.com were rejected.
+test('verifyPreviewUrls accepts the PR URL and any single-label deployment host', async () => {
   await fc.assert(
     fc.asyncProperty(
       prNumber,
@@ -280,8 +273,7 @@ test('verifyPreviewUrls accepts the PR URL and any single-label deployment host 
   );
 });
 
-test('verifyPreviewUrls rejects any foreign, nested, insecure, or other-PR URL (#9)', async () => {
-  // #9: any https URL under the preview domain passed, including another PR's stable URL.
+test('verifyPreviewUrls rejects any foreign, nested, insecure, or other-PR URL', async () => {
   const otherPr = (number) =>
     fc.integer({ min: 1, max: 999_999 }).filter((other) => String(other) !== number);
   const badDeployment = (number) =>
@@ -342,7 +334,7 @@ test('verifyPreviewUrls rejects any foreign, nested, insecure, or other-PR URL (
   );
 });
 
-// --- d10ee94 (#10): the hidden-file exception for security.txt -----------------------------
+// --- The hidden-file exception for security.txt ---
 
 const reservedName = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 const controlName =
@@ -351,9 +343,8 @@ const plainSegment = fc
   .stringMatching(/^[a-z0-9][a-z0-9_-]{0,11}(?:\.[a-z0-9]{1,4})?$/)
   .filter((segment) => !reservedName.test(segment) && !controlName.test(segment));
 
-test('validatePath allows exactly the root .well-known/security.txt among hidden paths (#10)', () => {
-  // #10: security.txt was rejected as a hidden control file. The exception must stay limited to
-  // that one root path; every other hidden segment is still refused.
+test('validatePath allows exactly the root .well-known/security.txt among hidden paths', () => {
+  // The exception covers that one root path; every other hidden segment is still refused.
   assert.doesNotThrow(() => validatePath('.well-known'));
   assert.doesNotThrow(() => validatePath('.well-known/security.txt'));
   const hiddenSegment = fc.oneof(
@@ -392,7 +383,7 @@ test('validatePath allows exactly the root .well-known/security.txt among hidden
   );
 });
 
-// --- a2cde34 (#8), f6a73ba (#9), fc82397 (#20): Cloudflare Access applications ------------
+// --- Cloudflare Access applications ---
 
 const productionHost = wrangler.env.production.routes[0].pattern;
 const productionName = 'Caden portfolio (production)';
@@ -428,8 +419,7 @@ const underPreviews = fc
   )
   .map(([labels, path]) => `${labels.join('.')}.${previewDomain}${path}`);
 
-test('findAccessApp never returns an Access app without an ID (#9)', async () => {
-  // #9: a matching app with no `id` led to DELETE /access/apps/undefined.
+test('findAccessApp never returns an Access app without an ID', async () => {
   const target = fc.constantFrom(
     [productionHost, productionName],
     [wildcardHost, previewAccessName],
@@ -458,9 +448,8 @@ test('findAccessApp never returns an Access app without an ID (#9)', async () =>
   );
 });
 
-test('findAccessApp refuses any narrower app under the preview wildcard (a2cde34)', async () => {
-  // a2cde34: overlap was checked by exact host, so pr-17.previews.rothzeid.com/admin in another
-  // app could take precedence over the wildcard Access policy.
+test('findAccessApp refuses any narrower app under the preview wildcard', async () => {
+  // A path-level app under the wildcard takes precedence over the wildcard Access policy.
   await fc.assert(
     fc.asyncProperty(
       underPreviews,
@@ -481,9 +470,7 @@ test('findAccessApp refuses any narrower app under the preview wildcard (a2cde34
   );
 });
 
-test('configure(production) mutates nothing when either Access app conflicts (#20)', async (t) => {
-  // #20: the preview wildcard app was updated before the production app was validated, so a
-  // conflict on the second left the first half-applied.
+test('configure(production) mutates nothing when either Access app conflicts', async (t) => {
   sandbox(t, cloudflareSettings);
   const conflict = fc.oneof(
     fc.record({ target: fc.constant('preview'), uri: underPreviews, name: fc.string() }),
@@ -538,12 +525,11 @@ test('configure(production) mutates nothing when either Access app conflicts (#2
   );
 });
 
-// --- f6a73ba (#9): legacy PR Worker cleanup ------------------------------------------------
+// --- Legacy PR Worker cleanup ---
 
-test('legacy cleanup deletes only a verified Worker, then its domain, then its Access app (#9)', async (t) => {
-  // #9: cleanup deleted the domain before the Worker, deleted the Worker without the domain as
-  // proof of ownership, ignored Worker Routes using it, and accepted domain records whose
-  // zone_id disagreed.
+test('legacy cleanup deletes only a verified Worker, then its domain, then its Access app', async (t) => {
+  // The Worker is deleted only with its domain as proof of ownership, only when no Worker Route
+  // uses it, and only when both domain lookups agree on the record and zone_id.
   sandbox(t, cloudflareSettings);
   const scenario = fc.record({
     number: prNumber,
@@ -654,7 +640,7 @@ test('legacy cleanup deletes only a verified Worker, then its domain, then its A
   );
 });
 
-// --- Code embedded in shell and workflow YAML ----------------------------------------------
+// --- Code embedded in shell and workflow YAML ---
 // The Forgejo client in pr-preview.sh and the stale-event guard in the workflow are inline
 // Node modules. Run the real extracted source with a stubbed fetch, process and console.
 
@@ -717,9 +703,8 @@ const recase = (name) =>
       [...name].map((char, i) => (upper[i] ? char.toUpperCase() : char.toLowerCase())).join(''),
     );
 
-test('the Forgejo client reports fork PRs and never reserves a fork branch name (aa3f930)', async () => {
-  // aa3f930: fork PRs had no way to publish or comment. The client must classify them so the
-  // script switches to the repository-owner token.
+test('the Forgejo client reports fork PRs and never reserves a fork branch name', async () => {
+  // pr-preview.sh switches to the repository-owner token when the client reports a fork.
   assert.ok(forgejoClient, 'the embedded Forgejo client was found in pr-preview.sh');
   await fc.assert(
     fc.asyncProperty(
@@ -755,10 +740,8 @@ test('the Forgejo client reports fork PRs and never reserves a fork branch name 
   );
 });
 
-test('the Forgejo client edits its one trusted preview comment instead of duplicating it (aa3f930, #9)', async () => {
-  // aa3f930: on fork PRs the comment is written as the repository owner, whose login can differ
-  // in case, so the existing comment was not found and a duplicate was posted. #9 capped the
-  // comment search, which could page forever.
+test('the Forgejo client edits its one trusted preview comment instead of duplicating it', async () => {
+  // On fork PRs the comment is written as the repository owner, whose login can differ in case.
   const scenario = ownerName.chain((owner) =>
     fc.record({
       number: prNumber,
@@ -881,9 +864,8 @@ test('the Forgejo client edits its one trusted preview comment instead of duplic
   assert.equal(reads.length, 100);
 });
 
-test('a burst of queued PR events deploys only the live revision once (#9)', async (t) => {
-  // #9: every queued synchronize event rebuilt and redeployed the same live head, so N pushes
-  // meant N deployments. Stale events must exit before checkout.
+test('a burst of queued PR events deploys only the live revision once', async (t) => {
+  // Stale events must exit before checkout.
   assert.ok(staleGuard.includes('current='), 'the stale-event guard was found in the workflow');
   assert.match(
     workflow,
@@ -933,11 +915,10 @@ test('a burst of queued PR events deploys only the live revision once (#9)', asy
   );
 });
 
-// --- f6a73ba (#9): pr-preview.sh publishes the preview branch only after a deploy ---------
+// --- pr-preview.sh publishes the preview branch only after a deploy ---
 
 function findBash() {
   if (process.platform !== 'win32') return 'bash';
-  // Avoid the WSL launcher in System32; use the Git for Windows bash next to git.
   const exec = execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim();
   return [join(exec, '../../../bin/bash.exe'), join(exec, '../../../usr/bin/bash.exe')].find(
     existsSync,
@@ -995,9 +976,7 @@ case $1 in
 esac
 `;
 
-test('pr-preview.sh skips stale runs and pushes the preview branch only after a successful deploy (#9)', async (t) => {
-  // #9: previews/pr-N was pushed before the deploy, so a failed deploy still advertised the new
-  // source, and a stale queued run could still deploy.
+test('pr-preview.sh skips stale runs and pushes the preview branch only after a successful deploy', async (t) => {
   const bash = findBash();
   if (!bash) return t.skip('bash is not available');
   const directory = await mkdtemp(join(tmpdir(), 'portfolio-pr-preview-'));
@@ -1107,14 +1086,11 @@ test('pr-preview.sh skips stale runs and pushes the preview branch only after a 
       }
       assert.deepEqual(comments, s.changesDuringDeploy ? [] : [`comment ${s.liveState}`], context);
     }),
-    // Each run starts dozens of processes. CI runs this file beside the Astro build and the
-    // heavy unit tests on a 1-vCPU, 1 GB runner, so keep the count low; it still fails on every
-    // reintroduced bug.
     { numRuns: 15 },
   );
 });
 
-// --- 576894a, 4ae9fa7 (#21): heavy unit tests must finish before post-build checks --------
+// --- Heavy unit tests finish before post-build checks ---
 
 const ciHeavyUnits = new Set([
   'tests/frontend-interactions.test.mjs',
@@ -1129,6 +1105,7 @@ fi
 script="$2"
 case "$script" in
   format:check) task=format; is_post=0 ;;
+  lint) task=lint; is_post=0 ;;
   build) task=build; is_post=0 ;;
   check:types|check) task=types; is_post=1 ;;
   check:content) task=content; is_post=1 ;;
@@ -1182,16 +1159,15 @@ fi
 exit 0
 `;
 
-// portfolio/dist is not tracked, so ci-validate.sh never compares the build with Git.
+// ci-validate.sh never calls git.
 const stubCiGit = `#!/usr/bin/env bash
 echo "unexpected git $*" >&2
 exit 98
 `;
 
-test('ci-validate.sh partitions heavy unit tests and drains them before any post-build check (576894a, 4ae9fa7)', async (t) => {
-  // 576894a / 4ae9fa7: browser/build-heavy unit tests ran concurrently with post-build checks
-  // (Playwright e2e, astro check), starving the 1-vCPU, 1 GB CI runner. Heavy files must run in their own
-  // node --test invocation and finish before any post-build job launches.
+test('ci-validate.sh partitions heavy unit tests and drains them before any post-build check', async (t) => {
+  // Heavy files run in their own node --test invocation and finish before any post-build job
+  // (Playwright e2e, astro check) launches, so they never compete on the 1-vCPU, 1 GB runner.
   const bash = findBash();
   if (!bash) return t.skip('bash is not available');
   const directory = await mkdtemp(join(tmpdir(), 'portfolio-ci-validate-'));
@@ -1213,7 +1189,7 @@ test('ci-validate.sh partitions heavy unit tests and drains them before any post
   const lightUnitNames = ['llms', 'infra', 'worker-proxy', 'portfolio-tools'];
   const heavyUnitNames = ['frontend-interactions', 'markdown-content'];
   const postNames = ['types', 'content', 'workers', 'e2e'];
-  const allFailTargets = ['format', 'build', 'light', 'heavy', ...postNames];
+  const allFailTargets = ['format', 'lint', 'build', 'light', 'heavy', ...postNames];
 
   const scenario = fc.record({
     mode: fc.constantFrom(
@@ -1229,6 +1205,7 @@ test('ci-validate.sh partitions heavy unit tests and drains them before any post
       'format',
     ),
     format: fc.boolean(),
+    lint: fc.boolean(),
     build: fc.boolean(),
     lightUnits: fc.subarray(lightUnitNames),
     heavyUnits: fc.subarray(heavyUnitNames),
@@ -1244,6 +1221,7 @@ test('ci-validate.sh partitions heavy unit tests and drains them before any post
         weight: 3,
         arbitrary: fc.constantFrom(
           ['format'],
+          ['lint'],
           ['build'],
           ['light'],
           ['types'],
@@ -1265,6 +1243,7 @@ test('ci-validate.sh partitions heavy unit tests and drains them before any post
       await writeFile(log, '');
 
       const expectedFormat = s.mode === 'format' || s.mode === 'full' || s.format;
+      const expectedLint = s.mode === 'full' || (s.mode === 'plan' && s.lint);
       // Checks that read portfolio/dist force a build, since the build is not committed.
       const readsBuild = s.post.some((name) => name !== 'types');
       const expectedBuild = s.mode === 'full' || (s.mode === 'plan' && (s.build || readsBuild));
@@ -1290,6 +1269,7 @@ test('ci-validate.sh partitions heavy unit tests and drains them before any post
       const planTokens = [];
       if (s.mode === 'plan') {
         if (s.format) planTokens.push('format');
+        if (s.lint) planTokens.push('lint');
         if (s.build) planTokens.push('build');
         for (const name of s.lightUnits) planTokens.push(`unit:${name}`);
         for (const name of s.heavyUnits) planTokens.push(`unit:${name}`);
@@ -1386,6 +1366,7 @@ test('ci-validate.sh partitions heavy unit tests and drains them before any post
       const npmSpans = spans.filter((e) => e.kind === 'npm');
       const expectedScripts = [];
       if (expectedFormat) expectedScripts.push('format:check');
+      if (expectedLint) expectedScripts.push('lint');
       if (expectedBuild) expectedScripts.push('build');
       const expectedPostScripts = [];
       if (postRuns) {
@@ -1438,22 +1419,21 @@ ${context}`,
       // Exit status must be non-zero iff some launched job failed.
       const anyLaunchedFailed =
         (expectedFormat && failSet.has('format')) ||
+        (expectedLint && failSet.has('lint')) ||
         buildFails ||
         (expectedLight.length > 0 && failSet.has('light')) ||
         (expectedHeavy.length > 0 && failSet.has('heavy')) ||
         (postRuns && expectedPost.some((name) => failSet.has(name)));
       assert.equal(result.status !== 0, anyLaunchedFailed, context);
     }),
-    // Kept low for the same reason as the pr-preview.sh property above.
     { numRuns: 12 },
   );
 });
 
-// --- 6fedb1a, fc82397, 5c00c9f (#23): line endings ---------------------------------------
+// --- Line endings ---
 
-test('every text path checks out with LF, and .cmd files with CRLF (#23)', () => {
-  // #23 and earlier: per-extension eol rules missed new file types, so Windows checkouts got
-  // CRLF, changing Astro's asset hashes and failing Prettier.
+test('every text path checks out with LF, and .cmd files with CRLF', () => {
+  // CRLF checkouts change Astro's asset hashes and fail Prettier.
   const extension = fc.constantFrom(
     '',
     '.js',
@@ -1508,11 +1488,10 @@ test('every text path checks out with LF, and .cmd files with CRLF (#23)', () =>
   );
 });
 
-// --- 5c00c9f (#23): browser tests in parallel worktrees ----------------------------------
+// --- Browser tests in parallel worktrees ---
 
-test('each checkout path gets its own browser-test port (#23)', () => {
-  // #23: every worktree used port 4322, and reuseExistingServer ran one worktree's tests
-  // against another worktree's build.
+test('each checkout path gets its own browser-test port', () => {
+  // With a shared port, reuseExistingServer runs one worktree's tests against another's build.
   const port = checkoutPort(root);
   assert.equal(playwrightConfig.use.baseURL, `http://127.0.0.1:${port}`);
   assert.equal(playwrightConfig.webServer.url, `http://127.0.0.1:${port}`);
@@ -1532,12 +1511,11 @@ test('each checkout path gets its own browser-test port (#23)', () => {
   );
 });
 
-// --- 3f9315b (#18): the web manifest behind Cloudflare Access ----------------------------
+// --- The web manifest behind Cloudflare Access ---
 
-test('built pages must request the web manifest with credentials (#18)', async () => {
-  // #18: without crossorigin="use-credentials" the manifest request carried no Access cookie
-  // and was redirected to the sign-in page. portfolio/dist is not committed, so
-  // scripts/check-content.mjs enforces this on every page of the CI build.
+test('built pages must request the web manifest with credentials', async () => {
+  // Without crossorigin="use-credentials" the manifest request carries no Access cookie and is
+  // redirected to sign-in. scripts/check-content.mjs enforces this on every page of the CI build.
   const { checkHtml } = await import('../scripts/check-content.mjs');
   const files = new Set(['index.html', 'site.webmanifest']);
   const page = (attrs) => `<!doctype html><link rel="manifest" href="/site.webmanifest"${attrs}>`;

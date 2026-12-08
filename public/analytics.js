@@ -1,8 +1,6 @@
 (() => {
   'use strict';
 
-  // apiHost is the same-origin proxy path served by worker/index.js; uiHost is the PostHog app
-  // for the region that proxy forwards to.
   const { projectToken, apiHost, uiHost } = document.currentScript?.dataset ?? {};
   if (
     location.hostname !== 'caden.rothzeid.com' ||
@@ -41,9 +39,7 @@
       if (client) {
         try {
           client.capture(event, properties, { send_instantly: true });
-        } catch {
-          // Capturing an event is independent of the interaction it measures.
-        }
+        } catch {}
       } else if (sdk && pending.length < 25) {
         pending.push([event, properties]);
       }
@@ -137,9 +133,7 @@
       } else {
         loadAnalytics(true);
       }
-    } catch {
-      // Leave the site preference in effect if the SDK is unavailable.
-    }
+    } catch {}
   }
 
   function choosePreference(value) {
@@ -147,9 +141,7 @@
     try {
       if (value) window.localStorage.setItem(preferenceKey, '1');
       else window.localStorage.removeItem(preferenceKey);
-    } catch {
-      // The action still applies in this tab.
-    }
+    } catch {}
     updatePreference(value);
   }
 
