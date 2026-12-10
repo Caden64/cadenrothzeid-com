@@ -209,7 +209,7 @@ if [[ $total_tasks -eq 1 && $need_build -eq 0 ]]; then
   if [[ $need_format -eq 1 ]]; then
     exec npm run format:check
   elif [[ $need_lint -eq 1 ]]; then
-    exec npm run lint
+    exec npm run lint -- --threads=1
   elif [[ $has_light_units -eq 1 ]]; then
     exec "${light_unit_cmd[@]}"
   elif [[ $has_heavy_units -eq 1 ]]; then
@@ -269,7 +269,7 @@ if [[ $need_format -eq 1 ]]; then
   launch "npm run format:check" npm run format:check
 fi
 if [[ $need_lint -eq 1 ]]; then
-  launch "npm run lint" npm run lint
+  launch "npm run lint" npm run lint -- --threads=1
 fi
 if [[ $has_light_units -eq 1 ]]; then
   launch "$light_unit_label" "${light_unit_cmd[@]}"

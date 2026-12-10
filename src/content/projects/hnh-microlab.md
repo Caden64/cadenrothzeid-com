@@ -11,59 +11,63 @@ imageWidth: 1280
 imageHeight: 720
 ---
 
-## Two attempts at Hackers and Hops
+## Overview
 
-HnH Microlab has gone through two live meetup iterations—both of which failed on event day because of validation gaps, and both of which reshaped how the platform is built.
+I built HnH Microlab for local Hackers and Hops meetups, where players needed a portable LAN lab—DNS, internal PKI, Git hosting, and isolated per-team targets—that stays self-contained on venue networks.
 
-### Attempt 1 — July meetup (custom platform + Ludus)
+I took two live runs at this stack, and both failed on event day because of validation gaps. Each outage reshaped how I build and test the platform.
 
-The first version paired a completely custom CTF platform built from scratch with **Ludus** under the hood on an Intel NUC, while a Raspberry Pi ran supporting infrastructure including **Forgejo** and a local **APT package cache** for Ludus alongside core network services.
+## Two meetup attempts
 
-Everything passed manual testing two days before the meetup. Between that test and the event, I made additional changes to the platform and did not re-validate the hand-written challenges through every step afterward. On event day, those changes had silently broken the challenges.
+### July meetup: custom platform and Ludus
 
-### Attempt 2 — November meetup (rCTF fork + Firecracker)
+For the first version, I wrote a custom CTF platform from scratch on top of **Ludus** on an Intel NUC. A Raspberry Pi ran core network services alongside **Forgejo** and a local **APT package cache** for Ludus.
 
-For the November meetup—the architecture currently in GitHub—I replaced the custom CTF platform and Ludus with an established community platform (**rCTF**) so I was no longer maintaining the scoreboard and auth layers from scratch. To keep full flexibility for realistic OS- and service-level vulnerabilities such as **PHP-to-shell**, I forked [rCTF](https://github.com/Caden64/rctf) and orchestrated a team of AI agents to build a dedicated **Firecracker microVM instancer** extension.
+Everything passed manual testing two days before the meetup, but I made more platform changes afterward without re-testing the hand-written challenges through every step. On event day, those late changes had silently broken the challenges.
 
-At the meetup, however, the CTF platform was unreachable. Before the event, the hardware went through its longest power-off cycle without a full cold-start rehearsal. Without a battery-backed clock or WAN sync during venue bring-up, a **system time issue on the Raspberry Pi**—which still hosted the internal PKI (`step-ca`) and DNS (Technitium)—broke trust and name resolution across the lab.
+### November meetup: rCTF fork and Firecracker
 
-## Architecture overview
+For the second version—the architecture on GitHub today—I replaced the custom platform and Ludus with **rCTF** so I no longer had to maintain scoreboards and auth from scratch. To keep full flexibility for realistic OS- and service-level vulnerabilities such as **PHP-to-shell**, I forked [rCTF](https://github.com/Caden64/rctf) and orchestrated a team of AI agents to build a **Firecracker microVM instancer** extension.
 
-The current two-host design splits core infrastructure from untrusted player workloads across two Debian hosts on a shared player-accessible LAN:
+At the meetup, however, the platform was unreachable. Before the event, the hardware went through its longest power-off cycle without a full cold-start rehearsal. Without a battery-backed clock or WAN sync during venue bring-up, a system time issue on the Raspberry Pi—which still hosted the internal PKI (`step-ca`) and DNS (Technitium)—broke PKI trust and name resolution across the lab.
+
+## Two-host architecture
+
+I split core infrastructure from untrusted player workloads across two Debian hosts on a shared player-accessible LAN:
 
 - **Infrastructure host (Raspberry Pi):** Runs Technitium DNS (authoritative `hnh` zone and `microlab.hnh` services, plus DNS-over-TLS and DNS-over-HTTPS), `step-ca` for the internal certificate authority, Caddy as the reverse proxy with route-level admin ACLs, and Forgejo for self-hosted Git over OpenSSH.
-- **Workload host (Intel NUC with KVM):** Runs the custom [rCTF fork](https://github.com/Caden64/rctf) backed by PostgreSQL and Redis behind `rctf-edge` Caddy and a port guard, paired with the Firecracker instancer controller, host agent, and a loopback Traefik router for dynamic challenge endpoints.
+- **Workload host (Intel NUC with KVM):** Runs my [rCTF fork](https://github.com/Caden64/rctf) backed by PostgreSQL and Redis behind `rctf-edge` Caddy and a port guard, paired with the Firecracker instancer controller, host agent, and a loopback Traefik router for dynamic challenge endpoints.
 
 ## Infrastructure automation
 
-The [microlab-ansible](https://github.com/Caden64/microlab-ansible) repository drives the infrastructure host and challenge deployment through a single `./microlab` CLI (`setup`, `artifacts`, `deploy`, `verify`, `status`, `ca-init`, and `challenges` subcommands):
+The [microlab-ansible](https://github.com/Caden64/microlab-ansible) repository automates the infrastructure host and challenge deployments through a single `./microlab` CLI (`setup`, `artifacts`, `deploy`, `verify`, `status`, `ca-init`, and `challenges` subcommands):
 
 - **Internal PKI and encrypted DNS:** `step-ca` issues internal certificates and renews Technitium TLS material automatically via systemd timers, while Technitium serves authoritative records for `microlab.hnh` and the `*.fc.rctf.microlab.hnh` challenge namespace.
-- **Strict admin boundaries:** Caddy restricts CA and DNS admin endpoints to explicit operator `/32` or VPN CIDRs rather than trusting the player subnet, while loopback backends stay bound to localhost on the infra host.
-- **Fail-closed challenge pipeline:** Each challenge pins exact SHA-256 digests and sizes for its `vmlinux` kernel and `rootfs.ext4` image before deployment. Event flags are generated locally, encrypted with Ansible Vault, and injected only at registration time—never committed to Git.
+- **Admin access boundaries:** Caddy restricts CA and DNS admin endpoints to explicit operator `/32` or VPN CIDRs rather than trusting the player subnet, and loopback backends stay bound to localhost on the infra host.
+- **Fail-closed challenge pipeline:** Each challenge pins exact SHA-256 digests and sizes for its `vmlinux` kernel and `rootfs.ext4` image before deployment. I generate event flags locally, encrypt them with Ansible Vault, and inject them only at registration time—never committing them to Git.
 - **Operations and recovery:** Dedicated playbooks handle host verification, offline clock checks, backup capture, isolated restore, and CA recovery, backed by Python and Ansible test suites.
 
 ## Firecracker challenge instancer
 
-Instead of sharing containers between players, the rCTF extension (`instancers/firecracker`) built with Bun, TypeScript, and shared Zod protocol schemas schedules **one Firecracker microVM per team per challenge** across KVM hosts.
+Instead of sharing containers between players, the `instancers/firecracker` extension—built with Bun, TypeScript, and shared Zod protocol schemas—schedules **one Firecracker microVM per team per challenge** across KVM hosts.
 
 ### Scheduling and recovery
 
-- **Unprivileged controller:** Uses `bun:sqlite` (`BEGIN IMMEDIATE` transactions with uniqueness constraints on live `(teamId, challengeIntegrationId)` rows) to guarantee idempotent instance creation and capacity reservations.
+- **Unprivileged controller:** Uses `bun:sqlite` (`BEGIN IMMEDIATE` transactions with uniqueness constraints on live `(teamId, challengeIntegrationId)` rows) for idempotent instance creation and capacity reservations.
 - **Privileged host agent:** Manages KVM launches, TAP interfaces, `nftables` rules, and dynamic Traefik files, mirroring non-secret state files (`0600`, atomic write-and-rename) on disk so running VMs can be re-adopted after an agent restart.
 - **Reconciliation and expiry:** Background reconciler and reaper loops expire instances on deadline, adopt or fence ambiguous creates instead of double-provisioning, and clean up orphaned processes, TAP devices, firewall rules, and routing files.
 
 ### Isolation and security boundaries
 
 - **Hostile-guest confinement:** MicroVMs run inside Firecracker `jailer` (dedicated UID/GID, chroot, cgroups, default seccomp, disk and network rate limiters) with no `virtio-fs` or `vsock`.
-- **Network isolation:** Each VM gets its own `/30` point-to-point subnet with `nftables` forward-drop and anti-spoof rules, plus conntrack quarantine on teardown. Web challenges route through randomized `<prefix>-<instanceId>.fc.rctf.microlab.hnh` hostnames so team identities are never exposed in URLs, while raw TCP challenges map to an isolated port range.
-- **Memory-only flags:** Flags stay in request memory and are delivered to guests strictly through Firecracker MMDS—never written to SQLite, state files, kernel command lines, or logs.
+- **Network isolation:** Each VM gets its own `/30` point-to-point subnet with `nftables` forward-drop and anti-spoof rules, plus conntrack quarantine on teardown. Web challenges route through randomized `<prefix>-<instanceId>.fc.rctf.microlab.hnh` hostnames so team identities stay hidden in URLs, while raw TCP challenges map to an isolated port range.
+- **Memory-only flags:** Flags stay in request memory and enter guests strictly through Firecracker MMDS—never written to SQLite, state files, kernel command lines, or logs.
 - **Control-plane TLS:** Agent and controller communicate over native HTTPS/mTLS with constant-time bearer tokens, verifying key permissions, certificate chains, and key-pair matching at startup with no silent fallback to plaintext.
 
-## Lessons learned and validation
+## Validation and lessons learned
 
-Both meetup failures traced back to treating local progress as live readiness:
+Both meetup outages came from treating local progress as live readiness, so I changed how I verify the stack before an event:
 
-- **Re-validate after every change:** Passing a manual run two days earlier means nothing if platform changes land afterward without re-running end-to-end challenge checks from player login through flag submission.
-- **Rehearse the real power-off cycle:** Cold-booting an offline Raspberry Pi that anchors PKI and DNS is a distinct failure mode from a warm bench test. Hardware setup needs an actual powered-off bring-up rehearsal—and resilient clock handling—before event day.
+- **Re-validate after every change:** Passing a manual run two days earlier proves nothing if platform edits land afterward. End-to-end challenge checks, from player login through flag submission, have to be re-run after every change.
+- **Rehearse the full power-off cycle:** Cold-booting an offline Raspberry Pi that anchors PKI and DNS fails differently from a warm bench test. Hardware setup needs an actual powered-off bring-up rehearsal—and resilient clock handling—before event day.
 - **Separate installation from acceptance:** Both repositories now treat green playbooks and local tests separately from live venue acceptance, pairing nested-KVM `vmtest` and `multihost` suites (jailer launches, restart survival, conntrack quarantine, egress/DNAT isolation, real TLS handshakes) with explicit pre-event acceptance checklists.

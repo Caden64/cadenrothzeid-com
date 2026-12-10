@@ -1,7 +1,7 @@
 ---
 slug: def-con-34-nixos
 title: DEF CON 34 NixOS
-summary: A reproducible NixOS setup for my Framework Laptop 16 at DEF CON 34, available as an installed system or a bootable live image.
+summary: A reproducible NixOS setup for my Framework Laptop 16 at DEF CON 34, built as both an installed system and a bootable live image.
 order: 2
 tags: [Nix, Linux]
 repoUrl: https://github.com/Caden64/dc34-nixos
@@ -13,39 +13,45 @@ imageHeight: 720
 
 ## Why NixOS for DEF CON
 
-Going to DEF CON meant I was not going to run my normal everyday operating system. The goal was not to lock the laptop down as aggressively as humanly possible—it was to build a fun, disposable sandbox that only had to hold together for a few days while supporting CTFs.
+I wasn't going to bring my everyday OS to DEF CON 34. The goal wasn't an extreme lockdown build, just a disposable sandbox for my Framework Laptop 16 that only had to hold together for a few days of CTFs.
 
-I had poked around with NixOS before without going deep, so a short conference trip was the ideal excuse to actually live in it. Using AI coding agents made the ramp-up practical: even while new to Nix, I could iterate on modules, overlays, and Home Manager options quickly and keep the whole setup reproducible in [dc34-nixos](https://github.com/Caden64/dc34-nixos).
+I had poked around with NixOS before without going deep, so a short conference trip was a good excuse to actually live in it. AI coding agents made the ramp-up practical: even while new to Nix, I could iterate quickly on modules, overlays, and Home Manager options and keep everything reproducible in [dc34-nixos](https://github.com/Caden64/dc34-nixos).
 
-## Build options and flake layout
+## Flake layout and build targets
 
-The flake targets `nixos-unstable` with Home Manager and builds two `x86_64-linux` configurations from the same shared module graph (`sharedModules` + `common.nix`):
+The flake targets `nixos-unstable` with Home Manager and builds two `x86_64-linux` configurations from the same shared module graph (`sharedModules` and `common.nix`):
 
 - **Installed laptop (`nixos`):** Combines `common.nix` with machine-specific `configuration.nix` and `hardware-configuration.nix` for boot, disk encryption, and fingerprint login.
-- **Bootable live ISO (`iso`):** Layers `common.nix` onto NixOS's minimal installer image (`iso.nix`), disabling conflicting `wpa_supplicant` defaults in favor of NetworkManager and bundling the flake at `/etc/nixos`.
+- **Bootable live ISO (`iso`):** Layers `common.nix` onto NixOS's minimal installer image (`iso.nix`), disables conflicting `wpa_supplicant` defaults in favor of NetworkManager, and bundles the flake at `/etc/nixos`.
 
-## Encryption, networking, and daily usability
+## Disk encryption, networking, and browsers
 
-- **Encrypted storage:** Uses `systemd` initrd with `fido2-device=auto` to unlock the encrypted root volume via YubiKey touch (with a silent passphrase fallback), plus a secondary encrypted Btrfs (`zstd`) projects partition unlocked by keyfile after root mounts. Fingerprint auth (`fprintd`) handles login and `sudo`, while the YubiKey stays boot-only.
-- **CTF-friendly networking:** `firewalld` on `nftables` stays default-deny on Wi-Fi and Ethernet while trusting `tun0` automatically so VPN and CTF listeners work cleanly, paired with Mullvad VPN and `openvpn3` over `systemd-resolved` split-DNS.
-- **Managed browsers:** Declarative policies for Firefox and Brave Nightly turn off telemetry and bundled extras, set Kagi as the search engine, and pre-install uBlock Origin and Proton Pass.
+For storage, `systemd` initrd with `fido2-device=auto` unlocks the encrypted root volume via YubiKey touch, with a silent passphrase fallback. A secondary encrypted Btrfs (`zstd`) projects partition unlocks by keyfile after root mounts. Once booted, the YubiKey stays out of the way while `fprintd` handles login and `sudo`.
 
-## Working around AI guardrails on security tools
+On the network side, `firewalld` on `nftables` stays default-deny on Wi-Fi and Ethernet while trusting `tun0` automatically so VPN and CTF listeners work cleanly. It pairs with Mullvad VPN and `openvpn3` over `systemd-resolved` split-DNS.
 
-The main friction during setup came from using Claude to help write the configuration: it was very particular whenever it saw the offensive cybersecurity tools in the config.
+Declarative policies for Firefox and Brave Nightly turn off telemetry and bundled extras, set Kagi as the search engine, and pre-install uBlock Origin and Proton Pass.
 
-To keep moving without fighting refusals on unrelated desktop or system edits, I isolated the pentesting and CTF packages (Metasploit with passwordless local PostgreSQL socket auth, `impacket`, `netexec`, `certipy`, `bloodhound-py`, `hashcat` with ROCm OpenCL, `burpsuite`, `ghidra`, `nmap`, `ligolo-ng`, `chisel`, `rockyou`/`seclists`, and patched `responder`) into `home/tools.nix` and added an explicit rule in `AGENTS.md` instructing Anthropic models not to read that file directly. That clean module boundary let me keep using Claude smoothly on the rest of the flake while managing the security tools separately.
+## Working around AI guardrails
 
-Getting those tools working cleanly on NixOS's read-only store also led to a few targeted Nix fixes—baking Responder's TLS certs at build time and redirecting its logs to `/var/lib/responder`, plus scoped overlays in `flake.nix` for upstream `nixos-unstable` breakage in `hyprland` (`glaze 7.2.0`), `netexec`, `certipy-ad`, and `bloodhound-py`.
+The main friction during setup came from Claude flagging offensive cybersecurity tools whenever it saw them in the config, which got in the way of unrelated desktop and system edits.
 
-## Having fun with the desktop and TTY
+To separate those edits, I moved the pentesting and CTF packages into `home/tools.nix` and added an explicit rule in `AGENTS.md` instructing Anthropic models not to read that file directly. That boundary let Claude keep working smoothly on the rest of the flake while I maintained the security toolkit on its own:
 
-Since the laptop was a conference sandbox, I leaned into customizing the environment with a consistent Catppuccin Mocha (Sapphire accent) theme:
+- **Exploitation and AD:** Metasploit (with passwordless local PostgreSQL socket auth), `impacket`, `netexec`, `certipy`, `bloodhound-py`, and patched `responder`
+- **Cracking, web, and reversing:** `hashcat` with ROCm OpenCL, `burpsuite`, `ghidra`, `rockyou`, and `seclists`
+- **Scanning and pivoting:** `nmap`, `ligolo-ng`, and `chisel`
 
-- **Bad Apple on the TTY:** A build-time Python derivation packs downsampled 10 fps ASCII frames into a looping `durdraw` animation for the `ly` TUI display manager (with a static ASCII NixOS wallpaper kept ready to swap back).
-- **Dual Wayland sessions and custom QML bar:** Both Hyprland (Lua config) and Niri share keybinds, `awww` wallpapers, `hypridle`/`hyprlock` auto-lock, and a custom **Quickshell** QML top bar with workspace indicators, PipeWire audio controls, Wi-Fi/network popups, and a freedesktop notification daemon.
-- **System-wide Nixvim:** Installed as a NixOS module so both `caden64` and `root` share Treesitter, Blink completion, linters/formatters, and LSPs for Go, Rust, Python, Zig, Nix, Nim, Bash, and Markdown.
+Getting those tools running on NixOS's read-only store and `nixos-unstable` also took a few targeted Nix fixes. I baked Responder's TLS certificates at build time and redirected its logs to `/var/lib/responder`, and added scoped overlays in `flake.nix` for upstream `nixos-unstable` breakage in `hyprland` (`glaze 7.2.0`), `netexec`, `certipy-ad`, and `bloodhound-py`.
+
+## Desktop, editor, and TTY
+
+Because the laptop was a conference sandbox, I leaned into customizing the environment with a consistent Catppuccin Mocha theme and Sapphire accent:
+
+- **Bad Apple on the TTY:** A build-time Python derivation packs downsampled 10 fps ASCII frames into a looping `durdraw` animation for the `ly` TUI display manager, with a static ASCII NixOS wallpaper kept ready to swap back.
+- **Dual Wayland sessions:** Hyprland (Lua config) and Niri share keybinds, `awww` wallpapers, `hypridle` and `hyprlock` auto-lock, and a custom **Quickshell** QML top bar with workspace indicators, PipeWire audio controls, Wi-Fi and network popups, and a freedesktop notification daemon.
+- **System-wide Nixvim:** Installed as a NixOS module so both `caden64` and `root` share Treesitter, Blink completion, linters, formatters, and LSPs for Go, Rust, Python, Zig, Nix, Nim, Bash, and Markdown.
 
 ## Outcome
 
-The laptop held up cleanly across DEF CON, let me work on a couple of projects during the trip, and made adding new tools or tweaking configuration straightforward whenever I needed something new—without touching my primary OS.
+The laptop held up cleanly across DEF CON. I used it to work on a couple of projects during the trip, and whenever I needed a new package or configuration tweak I could add it to the flake without risking my primary OS.
