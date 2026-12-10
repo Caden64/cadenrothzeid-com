@@ -13,7 +13,7 @@ I care about setups that are reproducible and that I can test before I rely on t
 ## What I'm working on
 
 - **[HnH Microlab](/projects/hnh-microlab):** a capture-the-flag lab that gives each team an isolated Firecracker microVM for each challenge.
-- **[DEF CON 34 NixOS](/projects/def-con-34-nixos):** a declarative NixOS flake for my Framework Laptop 16, built as both an installed system and a bootable live image.
+- **[DEF CON 34](/projects/def-con-34):** a debrief of my DEF CON 34 trip, from LineCon and talks to the NixOS laptop I built for it.
 
 ## Elsewhere
 

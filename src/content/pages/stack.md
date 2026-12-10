@@ -12,6 +12,6 @@ summary: The languages and tools I reach for, and what I use each one for.
 
 ## Infrastructure
 
-- **Linux and NixOS:** declarative, reproducible machines, like my [DEF CON 34 setup](/projects/def-con-34-nixos).
+- **Linux and NixOS:** declarative, reproducible machines, like my [DEF CON 34 setup](/projects/def-con-34).
 - **Ansible:** provisioning lab services such as DNS, internal PKI, and Git hosting.
 - **Firecracker:** lightweight microVMs that isolate each team's CTF challenges.

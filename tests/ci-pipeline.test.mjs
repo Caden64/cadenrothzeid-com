@@ -53,7 +53,7 @@ const baseTree = [
   entry('scripts/deployment-assets.mjs'),
   entry('scripts/pr-worker.mjs'),
   entry('src/components/ProjectCard.astro'),
-  entry('src/content/projects/def-con-34-nixos.md'),
+  entry('src/content/projects/def-con-34.md'),
   entry('src/lib/content.mjs'),
   entry('src/lib/llms.mjs'),
   entry('src/scripts/portfolio-tools.mjs'),
@@ -141,10 +141,7 @@ test('per-task hashing isolates changes precisely and fails closed on unknown fi
   // Project markdown changes exclude unit:frontend-interactions (which filters out src/content/projects).
   // Build inputs also rerun the checks that read the uncommitted build: content, workers and e2e.
   assert.deepEqual(
-    changedTasks(
-      before,
-      taskHashes(mutateEntry(baseTree, 'src/content/projects/def-con-34-nixos.md')),
-    ),
+    changedTasks(before, taskHashes(mutateEntry(baseTree, 'src/content/projects/def-con-34.md'))),
     [
       'build',
       'content',

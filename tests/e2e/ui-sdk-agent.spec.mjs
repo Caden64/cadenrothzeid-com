@@ -379,7 +379,7 @@ test(
           profile: await byName.get('get_profile').execute({}),
           projects: await byName.get('list_projects').execute({}),
           microlab: await byName.get('get_project').execute({ slug: 'hnh-microlab' }),
-          nixos: await byName.get('get_project').execute({ slug: 'def-con-34-nixos' }),
+          nixos: await byName.get('get_project').execute({ slug: 'def-con-34' }),
           unknown: await byName.get('get_project').execute({ slug: 'does-not-exist' }),
           missing: await byName.get('get_project').execute({}),
         };
@@ -409,10 +409,10 @@ test(
             url: expect.stringMatching(/\/projects\/hnh-microlab$/),
           }),
           expect.objectContaining({
-            slug: 'def-con-34-nixos',
-            title: 'DEF CON 34 NixOS',
+            slug: 'def-con-34',
+            title: 'DEF CON 34',
             summary: expect.stringContaining('NixOS'),
-            url: expect.stringMatching(/\/projects\/def-con-34-nixos$/),
+            url: expect.stringMatching(/\/projects\/def-con-34$/),
           }),
         ]),
       );
@@ -428,9 +428,9 @@ test(
       });
 
       expect(results.nixos).toMatchObject({
-        slug: 'def-con-34-nixos',
-        title: 'DEF CON 34 NixOS',
-        url: expect.stringMatching(/\/projects\/def-con-34-nixos$/),
+        slug: 'def-con-34',
+        title: 'DEF CON 34',
+        url: expect.stringMatching(/\/projects\/def-con-34$/),
         details: expect.stringContaining('NixOS'),
       });
 
