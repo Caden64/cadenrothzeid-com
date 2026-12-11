@@ -1,6 +1,7 @@
 {
   "name": "caden-portfolio",
   "private": true,
+  "packageManager": "npm@11.19.1",
   "engines": {
     "node": ">=22.23.4",
     "npm": ">=11.19.1"
@@ -25,21 +26,21 @@
   "devDependencies": {
     "@astrojs/check": "0.9.12",
     "@astrojs/markdown-satteri": "0.4.10",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "axe-core": "4.14.1",
     "fast-check": "4.11.0",
     "fontkitten": "1.0.3",
-    "oxlint": "1.96.0",
+    "oxlint": "1.97.0",
     "parse5": "8.1.1",
-    "prettier": "3.10.1",
+    "prettier": "3.10.2",
     "prettier-plugin-astro": "1.1.2",
-    "sharp": "0.35.5",
+    "sharp": "0.35.6",
     "typescript": "6.0.3",
-    "wrangler": "4.168.0"
+    "wrangler": "4.171.1"
   },
   "dependencies": {
     "@ui-sdk/core": "0.1.0-beta.23",
     "@ui-sdk/web": "0.1.0-beta.23",
-    "astro": "7.4.13"
+    "astro": "7.4.14"
   }
 }
