@@ -1,7 +1,8 @@
+import { hasControlCharacter } from './control-characters.mjs';
+
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const urlScheme = /^[a-z][a-z0-9+.-]*:/i;
-// oxlint-disable-next-line no-control-regex -- rejects control characters on purpose
-const unsafeUrlCharacter = /[\s\\\u0000-\u001f\u007f]/u;
+const unsafeUrlCharacter = (value) => /[\s\\]/u.test(value) || hasControlCharacter(value);
 const hasText = (value) => typeof value === 'string' && Boolean(value.trim());
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -37,7 +38,7 @@ export function slugify(value, fallbackIndex = 0) {
 
 export function externalHref(value, assumeHttps = false) {
   let href = text(value);
-  if (!href || unsafeUrlCharacter.test(href)) return null;
+  if (!href || unsafeUrlCharacter(href)) return null;
   if (assumeHttps && /^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:[/?#].*)?$/i.test(href))
     href = `https://${href}`;
   if (!/^https?:\/\//i.test(href)) return null;
@@ -51,15 +52,14 @@ export function externalHref(value, assumeHttps = false) {
 
 export function publicPath(value) {
   const href = text(value);
-  if (!href || unsafeUrlCharacter.test(href) || href.startsWith('//') || urlScheme.test(href))
+  if (!href || unsafeUrlCharacter(href) || href.startsWith('//') || urlScheme.test(href))
     return null;
   const pathname = href.split(/[?#]/, 1)[0];
   if (!pathname) return null;
   try {
     for (const segment of pathname.split('/')) {
       const decoded = decodeURIComponent(segment);
-      // oxlint-disable-next-line no-control-regex -- rejects control characters on purpose
-      if (decoded === '..' || /[\\/\u0000-\u001f\u007f]/u.test(decoded)) return null;
+      if (decoded === '..' || /[\\/]/u.test(decoded) || hasControlCharacter(decoded)) return null;
     }
     const url = new URL(href.replace(/^\.\//, ''), 'https://portfolio.invalid');
     if (url.origin !== 'https://portfolio.invalid' || url.pathname.startsWith('//')) return null;
@@ -80,7 +80,7 @@ export function emailAddress(value) {
 
 export function sanitizeHref(value) {
   const href = text(value);
-  if (!href || unsafeUrlCharacter.test(href)) return null;
+  if (!href || unsafeUrlCharacter(href)) return null;
   if (href.startsWith('#')) return href;
   if (/^mailto:/i.test(href)) {
     const address = emailAddress(href);

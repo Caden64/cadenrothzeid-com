@@ -16,6 +16,7 @@
       }
     ],
     "portfolio/ci-access-validate-before-mutate": "error",
+    "portfolio/no-lint-suppressions": "error",
     "portfolio/ci-api-responses-through-request-json": "error",
     "portfolio/ci-playwright-checkout-port": "error",
     "portfolio/ci-worker-delete-before-detach": "error",

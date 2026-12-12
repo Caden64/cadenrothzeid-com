@@ -199,6 +199,7 @@ const KNOWN_UNIT_TEST_MATCHERS = {
     path === 'scripts/pr-worker.mjs' ||
     path === 'scripts/deployment-api.mjs' ||
     path === 'scripts/deployment-assets.mjs' ||
+    path === 'src/lib/control-characters.mjs' ||
     path === 'wrangler.json' ||
     path === 'package-lock.json',
   'unit:infra': (path) =>
@@ -208,6 +209,7 @@ const KNOWN_UNIT_TEST_MATCHERS = {
     path === 'scripts/deploy-workers.mjs' ||
     path === 'scripts/pr-worker.mjs' ||
     path === 'scripts/configure-cloudflare.mjs' ||
+    path === 'src/lib/control-characters.mjs' ||
     path === 'wrangler.json' ||
     path === 'package-lock.json',
   'unit:infra-analytics': (path) =>
@@ -218,6 +220,7 @@ const KNOWN_UNIT_TEST_MATCHERS = {
     path === 'tests/llms.test.mjs' ||
     path === 'src/lib/content.mjs' ||
     path === 'src/lib/llms.mjs' ||
+    path === 'src/lib/control-characters.mjs' ||
     path === 'package-lock.json',
   'unit:portfolio-tools': (path) =>
     path === 'tests/portfolio-tools.test.mjs' ||
@@ -262,6 +265,7 @@ const KNOWN_UNIT_TEST_MATCHERS = {
     path === 'scripts/deploy-workers.mjs' ||
     path === 'scripts/deployment-api.mjs' ||
     path === 'scripts/deployment-assets.mjs' ||
+    path === 'src/lib/control-characters.mjs' ||
     path === 'scripts/pr-preview.sh' ||
     path === 'scripts/pr-worker.mjs' ||
     path === 'wrangler.json' ||
