@@ -36,7 +36,7 @@ draft: true
 Write the post here.
 ```
 
-Set `draft: true` to preview a post locally while keeping it out of built pages and feeds. Files in `public/` are copied to the build, so keep private draft artwork outside that directory. Remove the field or set it to `false` when the post is ready. Use lower `order` values to list projects earlier. If you change a published slug, add the previous slug to `aliases` to keep its URL working.
+Set `draft: true` to preview a post locally while keeping it out of built pages and feeds. Files in `public/` are copied to the build, so keep private draft artwork outside that directory. Remove the field or set it to `false` when the post is ready. Use lower `order` values to list projects earlier. `src/content/published-slugs.json` lists every slug that has been published. A renamed slug stays in that file and in `aliases`; `npm test` fails if a listed slug no longer resolves.
 
 Place body images beside the Markdown file and embed them with `![Description](./artwork.png)` or a Markdown image reference pointing to `./artwork.png`. Astro imports these images and excludes draft-only imports from production. An image also embedded in a published post remains public. For download links, put the file in `public/` and link to it with a root-relative path such as `[Download artwork](/images/artwork.png)`. Cover and gallery frontmatter paths under `public/images/` are public regardless of draft status.
 

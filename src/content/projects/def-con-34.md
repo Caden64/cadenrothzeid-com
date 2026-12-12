@@ -1,5 +1,6 @@
 ---
 slug: def-con-34
+aliases: [def-con-34-nixos]
 title: DEF CON 34
 summary: A debrief of the DEF CON 34 trip — LineCon, talks, hangout rooms, Meshtastic, and the AI-built NixOS laptop.
 order: 2
