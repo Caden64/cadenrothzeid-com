@@ -30,6 +30,7 @@
     "portfolio/scripts-wrangler-hide-banner": "error",
     "portfolio/site-cancellable-timers": "error",
     "portfolio/site-dither-background-longhand": "error",
+    "portfolio/site-dither-grid": "error",
     "portfolio/site-pointer-parallax-bleed": "error",
     "portfolio/src-analytics-proxy-hosts": "error",
     "portfolio/src-analytics-sdk-in-try": "error",
