@@ -347,6 +347,8 @@ test('validatePath allows exactly the root .well-known/security.txt among hidden
   // The exception covers that one root path; every other hidden segment is still refused.
   assert.doesNotThrow(() => validatePath('.well-known'));
   assert.doesNotThrow(() => validatePath('.well-known/security.txt'));
+  assert.throws(() => validatePath('assets/\u0000logo.png'), /Invalid static asset path/);
+  assert.throws(() => validatePath('assets/\u007flogo.png'), /Invalid static asset path/);
   const hiddenSegment = fc.oneof(
     plainSegment.map((segment) => `.${segment}`),
     fc.constantFrom('.well-known', '.git', '.env', '.', '..'),

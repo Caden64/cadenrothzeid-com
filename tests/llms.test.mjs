@@ -1,9 +1,23 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { normalizeProfile, normalizeProjects, projectMarkdownHref } from '../src/lib/content.mjs';
+import {
+  externalHref,
+  normalizeProfile,
+  normalizeProjects,
+  projectMarkdownHref,
+  publicPath,
+} from '../src/lib/content.mjs';
 import { formatLlmsFullTxt, formatLlmsTxt, formatProjectMarkdown } from '../src/lib/llms.mjs';
 
 const site = new URL('https://caden.rothzeid.com');
+
+test('links reject control characters', () => {
+  assert.equal(externalHref('https://example.com/\u0000'), null);
+  assert.equal(externalHref('https://example.com/\u007f'), null);
+  assert.equal(publicPath('/a/%00'), null);
+  assert.equal(publicPath('/a/%7F'), null);
+  assert.equal(externalHref('https://example.com/ok'), 'https://example.com/ok');
+});
 
 test('projectMarkdownHref builds encoded markdown paths', () => {
   assert.equal(projectMarkdownHref('hnh-microlab'), '/projects/hnh-microlab.md');

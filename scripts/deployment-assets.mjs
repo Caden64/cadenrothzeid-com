@@ -14,6 +14,7 @@ import {
 import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parse } from 'parse5';
+import { hasControlCharacter } from '../src/lib/control-characters.mjs';
 
 const mib = 1024 * 1024;
 export const assetLimits = { files: 500, fileBytes: 10 * mib, totalBytes: 64 * mib };
@@ -31,8 +32,9 @@ export function validatePath(path) {
     }
     if (
       !part ||
-      // oxlint-disable-next-line no-control-regex -- rejects control characters on purpose
-      /[\\:<>"|?*\u0000-\u001f\u007f]|[ .]$/.test(part) ||
+      /[\\:<>"|?*]/.test(part) ||
+      /[ .]$/.test(part) ||
+      hasControlCharacter(part) ||
       /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part)
     ) {
       throw new Error(`Invalid static asset path: ${JSON.stringify(path)}`);
