@@ -1,5 +1,5 @@
 // Cache keys, fine-grained task fingerprints, and signed CI state for
-// .forgejo/workflows/cloudflare.yml.
+// .github/workflows/cloudflare.yml.
 //
 // Every cache key lives in a namespace derived from a repository secret and masked in logs, so a
 // job without that secret cannot predict a key and plant an entry under it. The unified state file
@@ -45,7 +45,7 @@ function isPrettierIgnored(path) {
 
 const KNOWN_EXACT_PATHS = new Set([
   '.editorconfig',
-  '.forgejo/workflows/cloudflare.yml',
+  '.github/workflows/cloudflare.yml',
   '.gitattributes',
   '.gitignore',
   '.npmrc',
@@ -182,7 +182,7 @@ const CORE_TASK_MATCHERS = {
 
 const KNOWN_UNIT_TEST_MATCHERS = {
   'unit:ci-pipeline': (path) =>
-    path === '.forgejo/workflows/cloudflare.yml' ||
+    path === '.github/workflows/cloudflare.yml' ||
     path.startsWith('scripts/') ||
     path.startsWith('src/') ||
     path.startsWith('tests/') ||
@@ -254,7 +254,7 @@ const KNOWN_UNIT_TEST_MATCHERS = {
     path === 'scripts/check-content.mjs' ||
     path === 'src/lib/content.mjs' ||
     path === 'src/layouts/SiteLayout.astro' ||
-    path === '.forgejo/workflows/cloudflare.yml' ||
+    path === '.github/workflows/cloudflare.yml' ||
     path === '.gitattributes' ||
     path === 'playwright.config.mjs' ||
     path === 'scripts/ci-validate.sh' ||

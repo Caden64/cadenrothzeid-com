@@ -7,8 +7,13 @@ on:
     branches: [preview, main]
 
 concurrency:
-  group: ${{ forgejo.event_name == 'pull_request_target' && format('portfolio-preview-pr-{0}', forgejo.event.pull_request.number) || format('cloudflare-{0}', forgejo.ref) }}
+  group: ${{ github.event_name == 'pull_request_target' && format('portfolio-preview-pr-{0}', github.event.pull_request.number) || format('cloudflare-{0}', github.ref) }}
   cancel-in-progress: false
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
 
 env:
   ASTRO_TELEMETRY_DISABLED: '1'
@@ -17,7 +22,7 @@ env:
 
 jobs:
   portfolio:
-    runs-on: vps-small
+    runs-on: ubuntu-latest
     # The Playwright image ships Node, Git, Chromium and its system libraries, so runs skip
     # `playwright install --with-deps`. Keep its version equal to @playwright/test.
     container: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
@@ -25,23 +30,27 @@ jobs:
       # Check first so superseded PR events exit before checkout, install and tests.
       - name: Check the live PR revision
         id: pr_state
-        if: forgejo.event_name == 'pull_request_target'
+        if: github.event_name == 'pull_request_target'
         env:
-          FORGEJO_SERVER_URL: ${{ forgejo.server_url }}
-          FORGEJO_REPOSITORY: ${{ forgejo.repository }}
-          FORGEJO_TOKEN: ${{ secrets.FORGEJO_TOKEN }}
-          PR_NUMBER: ${{ forgejo.event.pull_request.number }}
-          EXPECTED_PR_HEAD: ${{ forgejo.event.pull_request.head.sha }}
-          EXPECTED_PR_STATE: ${{ forgejo.event.action == 'closed' && 'closed' || 'open' }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EXPECTED_PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_PR_STATE: ${{ github.event.action == 'closed' && 'closed' || 'open' }}
         # Keep this guard in the default-branch workflow: older feature branches
         # may not yet contain the equivalent guard in pr-preview.sh.
         run: |
           node --input-type=module <<'JS'
           import { appendFileSync } from 'node:fs';
           const env = process.env;
-          const url = `${env.FORGEJO_SERVER_URL.replace(/\/$/, '')}/api/v1/repos/${env.FORGEJO_REPOSITORY}/pulls/${env.PR_NUMBER}`;
+          const url = `${env.GITHUB_API_URL.replace(/\/$/, '')}/repos/${env.GITHUB_REPOSITORY}/pulls/${env.PR_NUMBER}`;
           const response = await fetch(url, {
-            headers: { Authorization: `token ${env.FORGEJO_TOKEN}` },
+            headers: {
+              Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+              Accept: 'application/vnd.github+json',
+              'X-GitHub-Api-Version': '2022-11-28',
+            },
             redirect: 'error',
             signal: AbortSignal.timeout(30000),
           });
@@ -51,26 +60,26 @@ jobs:
           appendFileSync(env.GITHUB_OUTPUT, `current=${current}\n`);
           if (!current) console.log('Skipping stale event; the newer PR event will reconcile its preview.');
           JS
-      - uses: https://github.com/actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        if: forgejo.event_name == 'push' || steps.pr_state.outputs.current == 'true'
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        if: github.event_name == 'push' || steps.pr_state.outputs.current == 'true'
         with:
           # Repository writers are trusted to change CI and deployment code.
           # Fork code is never executed; closure uses the default branch tools.
-          ref: ${{ forgejo.event_name == 'pull_request_target' && (forgejo.event.action != 'closed' && forgejo.event.pull_request.head.repo.id == forgejo.event.pull_request.base.repo.id && forgejo.event.pull_request.head.sha || forgejo.event.repository.default_branch) || forgejo.sha }}
+          ref: ${{ github.event_name == 'pull_request_target' && (github.event.action != 'closed' && github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id && github.event.pull_request.head.sha || github.event.repository.default_branch) || github.sha }}
           persist-credentials: false
-      # Closing a PR only calls the Cloudflare and Forgejo APIs, which need no npm packages.
+      # Closing a PR only calls the Cloudflare and GitHub APIs, which need no npm packages.
       # Keys come from the checked-out tree, which is always trusted code: the pushed commit, a
       # same-repository PR head, or the default branch for fork PRs. They sit in a namespace
       # derived from a secret, and the unified state file is HMAC-signed with it. See README.md.
       - name: Plan cache keys
         id: keys
-        if: forgejo.event_name == 'push' || (steps.pr_state.outputs.current == 'true' && forgejo.event.action != 'closed')
+        if: github.event_name == 'push' || (steps.pr_state.outputs.current == 'true' && github.event.action != 'closed')
         env:
           CI_CACHE_SECRET: ${{ secrets.CI_CACHE_SECRET || secrets.CLOUDFLARE_API_TOKEN }}
-          EVENT_NAME: ${{ forgejo.event_name }}
-          DEPLOY_BRANCH: ${{ forgejo.event_name == 'push' && forgejo.ref_name || '' }}
-          PROTECT_PRODUCTION: ${{ forgejo.event_name == 'push' && vars.PROTECT_PRODUCTION || '' }}
-          ACCESS_ALLOWED_EMAILS: ${{ forgejo.event_name == 'push' && secrets.ACCESS_ALLOWED_EMAILS || '' }}
+          EVENT_NAME: ${{ github.event_name }}
+          DEPLOY_BRANCH: ${{ github.event_name == 'push' && github.ref_name || '' }}
+          PROTECT_PRODUCTION: ${{ github.event_name == 'push' && vars.PROTECT_PRODUCTION || '' }}
+          ACCESS_ALLOWED_EMAILS: ${{ github.event_name == 'push' && secrets.ACCESS_ALLOWED_EMAILS || '' }}
         run: |
           if [[ ! -f scripts/ci-cache.mjs ]]; then
             echo "This revision predates scripts/ci-cache.mjs. Merge the target branch into it." >&2
@@ -82,8 +91,8 @@ jobs:
       # skip restoring node_modules altogether. Fork runs never restore or trust this cache.
       - name: Restore CI state cache
         id: state
-        if: steps.keys.outputs.enabled == 'true' && (forgejo.event_name == 'push' || forgejo.event.pull_request.head.repo.id == forgejo.event.pull_request.base.repo.id)
-        uses: https://github.com/actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        if: steps.keys.outputs.enabled == 'true' && (github.event_name == 'push' || github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id)
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: |
             ~/.cache/portfolio-ci/state.json
@@ -96,18 +105,18 @@ jobs:
         env:
           CI_CACHE_SECRET: ${{ secrets.CI_CACHE_SECRET || secrets.CLOUDFLARE_API_TOKEN }}
           ENVIRONMENT_KEY: ${{ steps.keys.outputs.environment }}
-          EVENT_NAME: ${{ forgejo.event_name }}
-          PR_ACTION: ${{ forgejo.event.action }}
-          IS_SAME_REPO: ${{ forgejo.event_name == 'push' || forgejo.event.pull_request.head.repo.id == forgejo.event.pull_request.base.repo.id }}
-          DEPLOY_BRANCH: ${{ forgejo.event_name == 'push' && forgejo.ref_name || '' }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_ACTION: ${{ github.event.action }}
+          IS_SAME_REPO: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id }}
+          DEPLOY_BRANCH: ${{ github.event_name == 'push' && github.ref_name || '' }}
           DEPLOY_KEY: ${{ steps.keys.outputs.deploy_key }}
-          RUN_ATTEMPT: ${{ forgejo.run_attempt }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
           STATE_HIT: ${{ steps.state.outputs.cache-hit }}
         run: node scripts/ci-cache.mjs inspect
       - name: Restore installed packages
         id: modules
         if: steps.keys.outputs.enabled == 'true' && steps.plan.outputs.needs_modules == 'true'
-        uses: https://github.com/actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: node_modules
           key: ${{ steps.keys.outputs.modules_key }}
@@ -118,7 +127,7 @@ jobs:
           MODULES_HIT: ${{ steps.modules.outputs.cache-hit }}
         run: node scripts/ci-cache.mjs verify-modules
       # On a package miss, npm ci reinstalls and verifies every tarball against the lockfile.
-      - uses: https://github.com/actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         if: steps.modules_check.outputs.install == 'true'
         with:
           path: ~/.npm
@@ -132,14 +141,14 @@ jobs:
       # Saved straight after install so build and test caches never enter it.
       - name: Save installed packages
         if: steps.modules_check.outputs.install == 'true' && steps.keys.outputs.enabled == 'true'
-        uses: https://github.com/actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: node_modules
           key: ${{ steps.keys.outputs.modules_key }}
       # Only tasks whose inputs changed since a signed validation pass run, executed as a DAG.
       - name: Validate the revision before deployment
         id: validate
-        if: (forgejo.event_name == 'push' || (steps.pr_state.outputs.current == 'true' && forgejo.event.action != 'closed' && forgejo.event.pull_request.head.repo.id == forgejo.event.pull_request.base.repo.id)) && steps.plan.outputs.scope != 'full'
+        if: (github.event_name == 'push' || (steps.pr_state.outputs.current == 'true' && github.event.action != 'closed' && github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id)) && steps.plan.outputs.scope != 'full'
         env:
           CI_TASKS: ${{ steps.plan.outputs.tasks }}
         run: bash scripts/ci-validate.sh plan
@@ -147,31 +156,32 @@ jobs:
       # portfolio/dist is not committed. Validation builds it whenever a check reads it; when the
       # signed state let validation skip the build, build the already-validated tree here.
       - name: Build the site
-        if: (forgejo.event_name == 'push' && steps.plan.outputs.deploy_needed == 'true') || (forgejo.event_name == 'pull_request_target' && steps.pr_state.outputs.current == 'true' && forgejo.event.action != 'closed' && forgejo.event.pull_request.head.repo.id == forgejo.event.pull_request.base.repo.id)
+        if: (github.event_name == 'push' && steps.plan.outputs.deploy_needed == 'true') || (github.event_name == 'pull_request_target' && steps.pr_state.outputs.current == 'true' && github.event.action != 'closed' && github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id)
         run: |
           if [[ ! -f portfolio/dist/index.html ]]; then
             npm run build
           fi
         shell: bash
       - name: Reconcile the PR preview and its comment
-        if: forgejo.event_name == 'pull_request_target' && steps.pr_state.outputs.current == 'true'
+        if: github.event_name == 'pull_request_target' && steps.pr_state.outputs.current == 'true'
         env:
-          FORGEJO_SERVER_URL: ${{ forgejo.server_url }}
-          FORGEJO_REPOSITORY: ${{ forgejo.repository }}
-          FORGEJO_TOKEN: ${{ secrets.FORGEJO_TOKEN }}
-          PREVIEW_REPO_TOKEN: ${{ forgejo.event.pull_request.head.repo.id != forgejo.event.pull_request.base.repo.id && secrets.PREVIEW_REPO_TOKEN || '' }}
-          PR_NUMBER: ${{ forgejo.event.pull_request.number }}
-          EXPECTED_PR_HEAD: ${{ forgejo.event.pull_request.head.sha }}
-          EXPECTED_PR_STATE: ${{ forgejo.event.action == 'closed' && 'closed' || 'open' }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PREVIEW_REPO_TOKEN: ${{ github.event.pull_request.head.repo.id != github.event.pull_request.base.repo.id && secrets.PREVIEW_REPO_TOKEN || '' }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EXPECTED_PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_PR_STATE: ${{ github.event.action == 'closed' && 'closed' || 'open' }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ACCESS_ALLOWED_EMAILS: ${{ secrets.ACCESS_ALLOWED_EMAILS }}
         run: bash scripts/pr-preview.sh
       - name: Deploy to Cloudflare
         id: deploy
-        if: forgejo.event_name == 'push' && steps.plan.outputs.deploy_needed == 'true'
+        if: github.event_name == 'push' && steps.plan.outputs.deploy_needed == 'true'
         env:
-          DEPLOY_BRANCH: ${{ forgejo.ref_name }}
+          DEPLOY_BRANCH: ${{ github.ref_name }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ACCESS_ALLOWED_EMAILS: ${{ secrets.ACCESS_ALLOWED_EMAILS }}
@@ -186,19 +196,19 @@ jobs:
       # state actually changed, avoiding redundant uploads on exact hits).
       - name: Sign CI state cache
         id: mark
-        if: steps.keys.outputs.enabled == 'true' && (forgejo.event_name == 'push' || (steps.pr_state.outputs.current == 'true' && forgejo.event.action != 'closed' && forgejo.event.pull_request.head.repo.id == forgejo.event.pull_request.base.repo.id)) && (steps.validate.outcome == 'success' || steps.deploy.outcome == 'success' || (steps.plan.outputs.scope == 'full' && steps.plan.outputs.state_stale == 'true'))
+        if: steps.keys.outputs.enabled == 'true' && (github.event_name == 'push' || (steps.pr_state.outputs.current == 'true' && github.event.action != 'closed' && github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id)) && (steps.validate.outcome == 'success' || steps.deploy.outcome == 'success' || (steps.plan.outputs.scope == 'full' && steps.plan.outputs.state_stale == 'true'))
         env:
           CI_CACHE_SECRET: ${{ secrets.CI_CACHE_SECRET || secrets.CLOUDFLARE_API_TOKEN }}
           ENVIRONMENT_KEY: ${{ steps.keys.outputs.environment }}
           VALIDATED: ${{ steps.validate.outcome == 'success' || steps.plan.outputs.scope == 'full' }}
           DEPLOYED: ${{ steps.deploy.outcome == 'success' }}
-          DEPLOY_BRANCH: ${{ forgejo.event_name == 'push' && forgejo.ref_name || '' }}
+          DEPLOY_BRANCH: ${{ github.event_name == 'push' && github.ref_name || '' }}
           DEPLOY_KEY: ${{ steps.keys.outputs.deploy_key }}
           STATE_HIT: ${{ steps.state.outputs.cache-hit }}
         run: node scripts/ci-cache.mjs mark
       - name: Save CI state cache
-        if: steps.mark.outcome == 'success' && steps.mark.outputs.save == 'true' && steps.keys.outputs.enabled == 'true' && (forgejo.event_name == 'push' || (steps.pr_state.outputs.current == 'true' && forgejo.event.action != 'closed' && forgejo.event.pull_request.head.repo.id == forgejo.event.pull_request.base.repo.id))
-        uses: https://github.com/actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        if: steps.mark.outcome == 'success' && steps.mark.outputs.save == 'true' && steps.keys.outputs.enabled == 'true' && (github.event_name == 'push' || (steps.pr_state.outputs.current == 'true' && github.event.action != 'closed' && github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id))
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: |
             ~/.cache/portfolio-ci/state.json
