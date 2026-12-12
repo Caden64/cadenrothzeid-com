@@ -1,10 +1,11 @@
 // Repository rules for people and agents, enforced as tests.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { projectIdentity, publishedSlugGaps } from '../src/lib/published-slugs.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (path) => readFileSync(join(root, path), 'utf8');
@@ -120,6 +121,42 @@ test('site code uses ui-sdk entry points and components instead of hand-rolled w
       source,
       /\brole['"]?\s*[=:,]\s*['"`](dialog|alertdialog|listbox|menu|menubar|tablist|switch|slider|radiogroup|toolbar|tree|combobox)['"`]/,
       `${path}: use the ui-sdk component instead of hand-rolling this ARIA role.`,
+    );
+  }
+});
+
+test('projectIdentity reads flow and block alias lists', () => {
+  assert.deepEqual(projectIdentity('---\nslug: a\naliases: [old-slug]\n---\n'), {
+    slug: 'a',
+    draft: false,
+    aliases: ['old-slug'],
+  });
+  assert.deepEqual(projectIdentity('---\nslug: a\naliases:\n  - old-slug\n---\n').aliases, [
+    'old-slug',
+  ]);
+});
+
+test('every published project slug stays reachable after a rename', () => {
+  const registry = JSON.parse(read('src/content/published-slugs.json'));
+  assert.ok(Array.isArray(registry), 'src/content/published-slugs.json must be a list of slugs.');
+  const projects = readdirSync(join(root, 'src/content/projects'), { recursive: true })
+    .filter((name) => String(name).endsWith('.md'))
+    .map((name) => projectIdentity(read(join('src/content/projects', String(name)))));
+  const { missing, unregistered } = publishedSlugGaps(projects, registry);
+  assert.deepEqual(
+    unregistered,
+    [],
+    `Add ${unregistered.join(', ')} to src/content/published-slugs.json when you publish the project. Leave that slug in the file if you rename it, and put the old slug in aliases.`,
+  );
+  assert.deepEqual(
+    missing,
+    [],
+    `${missing.join(', ')} is listed in src/content/published-slugs.json but no published project has that slug or alias. Add it to aliases so /projects/<slug> keeps redirecting. Do not remove it from the registry.`,
+  );
+  for (const slug of ['hnh-microlab', 'def-con-34', 'def-con-34-nixos']) {
+    assert.ok(
+      registry.includes(slug),
+      `${slug} was published (def-con-34-nixos was the public URL until 0afae9d). Keep it in src/content/published-slugs.json.`,
     );
   }
 });
