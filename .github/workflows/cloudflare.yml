@@ -19,6 +19,11 @@ env:
   ASTRO_TELEMETRY_DISABLED: '1'
   WRANGLER_SEND_METRICS: 'false'
   npm_config_update_notifier: 'false'
+  # actions/checkout records safe.directory only in a temporary HOME. Later steps run git
+  # inside the Playwright container, where the workspace is owned by the runner user.
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: safe.directory
+  GIT_CONFIG_VALUE_0: '*'
 
 jobs:
   portfolio:

@@ -517,6 +517,9 @@ test('workflow actions stay pinned and unified state cache never trusts fork run
   }
   const checkout = steps.find((step) => step.uses?.includes('actions/checkout'));
   assert.equal(checkout.with['persist-credentials'], false);
+  assert.equal(String(workflow.env.GIT_CONFIG_COUNT), '1');
+  assert.equal(workflow.env.GIT_CONFIG_KEY_0, 'safe.directory');
+  assert.equal(workflow.env.GIT_CONFIG_VALUE_0, '*');
 
   const named = (name) => steps.find((step) => step.name === name);
   const indexOf = (name) => steps.findIndex((step) => step.name === name);
