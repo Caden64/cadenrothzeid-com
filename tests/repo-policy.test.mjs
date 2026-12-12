@@ -15,14 +15,16 @@ const packageJson = JSON.parse(read('package.json'));
 
 test('Cloudflare Workers is the only hosting and CI/CD target', () => {
   const otherHosting =
-    /(^|\/)(vercel\.json|netlify\.toml|fly\.toml|render\.ya?ml|firebase\.json|app\.ya?ml|Procfile|Dockerfile|Containerfile|(docker-)?compose\.ya?ml)$|(^|\/)\.(vercel|netlify|github)\//;
+    /(^|\/)(vercel\.json|netlify\.toml|fly\.toml|render\.ya?ml|firebase\.json|app\.ya?ml|Procfile|Dockerfile|Containerfile|(docker-)?compose\.ya?ml)$|(^|\/)\.(vercel|netlify)\//;
   const offenders = tracked.filter(
     (path) => !path.startsWith('previews/legacy/') && otherHosting.test(path),
   );
   assert.deepEqual(offenders, [], 'Remove hosting configuration for other providers.');
 
-  const workflows = tracked.filter((path) => path.startsWith('.forgejo/'));
-  assert.deepEqual(workflows, ['.forgejo/workflows/cloudflare.yml']);
+  const workflows = tracked.filter(
+    (path) => path.startsWith('.github/') || path.startsWith('.forgejo/'),
+  );
+  assert.deepEqual(workflows, ['.github/workflows/cloudflare.yml']);
 
   for (const [name, command] of Object.entries(packageJson.scripts)) {
     if (/deploy|publish|release/i.test(name)) {
@@ -33,7 +35,7 @@ test('Cloudflare Workers is the only hosting and CI/CD target', () => {
   const deploymentSurface = tracked.filter(
     (path) =>
       ['package.json', 'wrangler.json', 'astro.config.mjs'].includes(path) ||
-      /^(\.forgejo|scripts|worker)\//.test(path),
+      /^(\.github\/workflows|scripts|worker)\//.test(path),
   );
   for (const path of deploymentSurface) {
     assert.doesNotMatch(read(path), /chatgpt|openai/i, `${path} must not target OpenAI hosting.`);
@@ -53,7 +55,7 @@ test('the archived previews are never built or deployed', () => {
 });
 
 test('the CI container matches the installed Playwright version and is digest-pinned', () => {
-  const workflow = read('.forgejo/workflows/cloudflare.yml');
+  const workflow = read('.github/workflows/cloudflare.yml');
   const match = workflow.match(
     /container: mcr\.microsoft\.com\/playwright:v([\d.]+)-\w+@sha256:[0-9a-f]{64}\n/,
   );

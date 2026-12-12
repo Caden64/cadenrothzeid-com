@@ -24,13 +24,13 @@ import {
 } from '../scripts/ci-cache.mjs';
 
 const repository = fileURLToPath(new URL('..', import.meta.url));
-const workflow = parse(readFileSync(join(repository, '.forgejo/workflows/cloudflare.yml'), 'utf8'));
+const workflow = parse(readFileSync(join(repository, '.github/workflows/cloudflare.yml'), 'utf8'));
 const steps = workflow.jobs.portfolio.steps;
 const entry = (path, object = 'a'.repeat(40)) => `100644 blob ${object}\t${path}`;
 
 const baseTree = [
   entry('.editorconfig'),
-  entry('.forgejo/workflows/cloudflare.yml'),
+  entry('.github/workflows/cloudflare.yml'),
   entry('.gitignore'),
   entry('.oxlintrc.json'),
   entry('.prettierignore'),
@@ -521,7 +521,7 @@ test('workflow actions stay pinned and unified state cache never trusts fork run
   const named = (name) => steps.find((step) => step.name === name);
   const indexOf = (name) => steps.findIndex((step) => step.name === name);
   const sameRepository =
-    'forgejo.event.pull_request.head.repo.id == forgejo.event.pull_request.base.repo.id';
+    'github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id';
 
   // Unified state cache restores BEFORE node_modules and includes Prettier cache.
   const stateRestore = named('Restore CI state cache');
@@ -541,7 +541,7 @@ test('workflow actions stay pinned and unified state cache never trusts fork run
   assert.ok(validate.if.includes(sameRepository));
   assert.match(validate.run, /scripts\/ci-validate\.sh/);
   const deploy = named('Deploy to Cloudflare');
-  assert.ok(deploy.if.includes("forgejo.event_name == 'push'"));
+  assert.ok(deploy.if.includes("github.event_name == 'push'"));
   assert.ok(deploy.if.includes("steps.plan.outputs.deploy_needed == 'true'"));
 
   // Exactly one state cache restore and one state cache save, both gated on trusted runs.

@@ -65,7 +65,7 @@ const parses = (text) => {
   }
 };
 
-// --- Cloudflare and Forgejo API responses ---
+// --- Cloudflare and GitHub API responses ---
 
 const nullBodyStatuses = new Set([204, 205, 304]);
 const httpMethod = fc.constantFrom('GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE');
@@ -643,11 +643,11 @@ test('legacy cleanup deletes only a verified Worker, then its domain, then its A
 });
 
 // --- Code embedded in shell and workflow YAML ---
-// The Forgejo client in pr-preview.sh and the stale-event guard in the workflow are inline
+// The GitHub client in pr-preview.sh and the stale-event guard in the workflow are inline
 // Node modules. Run the real extracted source with a stubbed fetch, process and console.
 
 const previewScript = readFileSync(join(root, 'scripts/pr-preview.sh'), 'utf8');
-const workflow = readFileSync(join(root, '.forgejo/workflows/cloudflare.yml'), 'utf8');
+const workflow = readFileSync(join(root, '.github/workflows/cloudflare.yml'), 'utf8');
 
 function dedent(text) {
   const lines = text.split('\n');
@@ -688,9 +688,9 @@ async function runEmbedded(source, { argv = [], env, fetch }) {
 }
 
 const marker = '<!-- forgejo-portfolio-pr-preview -->';
-const forgejoEnv = (number, owner, user) => ({
-  FORGEJO_SERVER_URL: 'https://forge.test/',
-  FORGEJO_REPOSITORY: `${owner}/portfolio`,
+const githubEnv = (number, owner, user) => ({
+  GITHUB_API_URL: 'https://api.github.test/',
+  GITHUB_REPOSITORY: `${owner}/portfolio`,
   PREVIEW_API_TOKEN: 'token',
   PREVIEW_API_USER: user,
   PR_NUMBER: number,
@@ -705,9 +705,9 @@ const recase = (name) =>
       [...name].map((char, i) => (upper[i] ? char.toUpperCase() : char.toLowerCase())).join(''),
     );
 
-test('the Forgejo client reports fork PRs and never reserves a fork branch name', async () => {
+test('the GitHub client reports fork PRs and never reserves a fork branch name', async () => {
   // pr-preview.sh switches to the repository-owner token when the client reports a fork.
-  assert.ok(forgejoClient, 'the embedded Forgejo client was found in pr-preview.sh');
+  assert.ok(forgejoClient, 'the embedded GitHub client was found in pr-preview.sh');
   await fc.assert(
     fc.asyncProperty(
       prNumber,
@@ -725,7 +725,7 @@ test('the Forgejo client reports fork PRs and never reserves a fork branch name'
         };
         const [line] = await runEmbedded(forgejoClient, {
           argv: ['state'],
-          env: forgejoEnv(number, 'owner', 'x-access-token'),
+          env: githubEnv(number, 'owner', 'x-access-token'),
           fetch: async () => Response.json(pr),
         });
         const [liveState, liveHead, availability, source] = line.split(' ');
@@ -742,7 +742,7 @@ test('the Forgejo client reports fork PRs and never reserves a fork branch name'
   );
 });
 
-test('the Forgejo client edits its one trusted preview comment instead of duplicating it', async () => {
+test('the GitHub client edits its one trusted preview comment instead of duplicating it', async () => {
   // On fork PRs the comment is written as the repository owner, whose login can differ in case.
   const scenario = ownerName.chain((owner) =>
     fc.record({
@@ -797,11 +797,11 @@ test('the Forgejo client edits its one trusted preview comment instead of duplic
       const writes = [];
       await runEmbedded(forgejoClient, {
         argv: [operation, head],
-        env: forgejoEnv(number, owner, fork ? owner : 'x-access-token'),
+        env: githubEnv(number, owner, fork ? owner : 'x-access-token'),
         fetch: async (url, options) => {
           const { pathname, searchParams } = new URL(url);
           if (options.method === 'GET') {
-            assert.equal(pathname, `/api/v1/repos/${owner}/portfolio/issues/${number}/comments`);
+            assert.equal(pathname, `/repos/${owner}/portfolio/issues/${number}/comments`);
             const page = Number(searchParams.get('page'));
             reads.push(page);
             return Response.json(comments[page - 1] ?? []);
@@ -822,7 +822,7 @@ test('the Forgejo client edits its one trusted preview comment instead of duplic
             : [
                 {
                   method: 'PATCH',
-                  pathname: `/api/v1/repos/${owner}/portfolio/issues/comments/${ours.id}`,
+                  pathname: `/repos/${owner}/portfolio/issues/comments/${ours.id}`,
                   body: desired,
                 },
               ];
@@ -838,7 +838,7 @@ test('the Forgejo client edits its one trusted preview comment instead of duplic
             : [
                 {
                   method: 'POST',
-                  pathname: `/api/v1/repos/${owner}/portfolio/issues/${number}/comments`,
+                  pathname: `/repos/${owner}/portfolio/issues/${number}/comments`,
                   body: desired,
                 },
               ];
@@ -853,7 +853,7 @@ test('the Forgejo client edits its one trusted preview comment instead of duplic
   await assert.rejects(
     runEmbedded(forgejoClient, {
       argv: ['open', 'a'.repeat(40)],
-      env: forgejoEnv('7', 'owner', 'x-access-token'),
+      env: githubEnv('7', 'owner', 'x-access-token'),
       fetch: async (url) => {
         reads.push(url);
         // Stop a regressed client here so it fails this assertion instead of hanging the run.
@@ -871,7 +871,7 @@ test('a burst of queued PR events deploys only the live revision once', async (t
   assert.ok(staleGuard.includes('current='), 'the stale-event guard was found in the workflow');
   assert.match(
     workflow,
-    /EXPECTED_PR_HEAD: \$\{\{ forgejo\.event\.pull_request\.head\.sha \}\}\n\s+EXPECTED_PR_STATE: \$\{\{ forgejo\.event\.action == 'closed' && 'closed' \|\| 'open' \}\}/,
+    /EXPECTED_PR_HEAD: \$\{\{ github\.event\.pull_request\.head\.sha \}\}\n\s+EXPECTED_PR_STATE: \$\{\{ github\.event\.action == 'closed' && 'closed' \|\| 'open' \}\}/,
   );
   const directory = await mkdtemp(join(tmpdir(), 'portfolio-guard-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
@@ -894,16 +894,16 @@ test('a burst of queued PR events deploys only the live revision once', async (t
           await writeFile(output, '');
           await runEmbedded(staleGuard, {
             env: {
-              FORGEJO_SERVER_URL: 'https://forge.test',
-              FORGEJO_REPOSITORY: 'owner/portfolio',
-              FORGEJO_TOKEN: 'token',
+              GITHUB_API_URL: 'https://api.github.test',
+              GITHUB_REPOSITORY: 'owner/portfolio',
+              GITHUB_TOKEN: 'token',
               PR_NUMBER: number,
               EXPECTED_PR_HEAD: event.head,
               EXPECTED_PR_STATE: event.action === 'closed' ? 'closed' : 'open',
               GITHUB_OUTPUT: output,
             },
             fetch: async (url) => {
-              assert.equal(new URL(url).pathname, `/api/v1/repos/owner/portfolio/pulls/${number}`);
+              assert.equal(new URL(url).pathname, `/repos/owner/portfolio/pulls/${number}`);
               return Response.json(live);
             },
           });
@@ -1028,9 +1028,9 @@ test('pr-preview.sh skips stale runs and pushes the preview branch only after a 
             STUBS: stubs,
             HARNESS_LOG: log,
             HARNESS_DIR: runDirectory,
-            FORGEJO_SERVER_URL: 'https://forge.test',
-            FORGEJO_REPOSITORY: owner,
-            FORGEJO_TOKEN: 'token',
+            GITHUB_SERVER_URL: 'https://github.com',
+            GITHUB_REPOSITORY: owner,
+            GITHUB_TOKEN: 'token',
             PREVIEW_REPO_TOKEN: 'fork-token',
             PR_NUMBER: s.number,
             EXPECTED_PR_HEAD: s.staleHead ? s.otherHead : s.liveHead,

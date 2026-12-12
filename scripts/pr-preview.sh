@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "${FORGEJO_SERVER_URL:?}" "${FORGEJO_REPOSITORY:?}" "${FORGEJO_TOKEN:?}"
+: "${GITHUB_SERVER_URL:?}" "${GITHUB_REPOSITORY:?}" "${GITHUB_TOKEN:?}"
 [[ ${PR_NUMBER:-} =~ ^[1-9][0-9]*$ ]] || { echo "Invalid PR number" >&2; exit 1; }
 branch="previews/pr-$PR_NUMBER"
 ref="refs/heads/$branch"
-repository="${FORGEJO_SERVER_URL%/}/$FORGEJO_REPOSITORY"
-repo_token=$FORGEJO_TOKEN
+repository="${GITHUB_SERVER_URL%/}/$GITHUB_REPOSITORY"
+repo_token=$GITHUB_TOKEN
 fork_token=${PREVIEW_REPO_TOKEN:-}
 git_user=x-access-token
-# Only Git and the Forgejo API client receive a repository credential.
-unset FORGEJO_TOKEN GITHUB_TOKEN PREVIEW_REPO_TOKEN
+# Only Git and the GitHub API client receive a repository credential.
+unset GITHUB_TOKEN PREVIEW_REPO_TOKEN
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 
@@ -25,14 +25,20 @@ preview_api() {
 import { requestJson } from "./scripts/deployment-api.mjs";
 
 const [operation, sha] = process.argv.slice(2);
-const { FORGEJO_SERVER_URL, FORGEJO_REPOSITORY, PREVIEW_API_TOKEN, PREVIEW_API_USER, PR_NUMBER } = process.env;
-const base = `${FORGEJO_SERVER_URL.replace(/\/$/, "")}/api/v1/repos/${FORGEJO_REPOSITORY}`;
+const { GITHUB_API_URL, GITHUB_REPOSITORY, PREVIEW_API_TOKEN, PREVIEW_API_USER, PR_NUMBER } = process.env;
+const api = (GITHUB_API_URL || "https://api.github.com").replace(/\/$/, "");
+const base = `${api}/repos/${GITHUB_REPOSITORY}`;
 function request(path, method = "GET", body) {
   return requestJson(base + path, {
     method,
-    headers: { Authorization: `token ${PREVIEW_API_TOKEN}`, "Content-Type": "application/json" },
+    headers: {
+      Authorization: `Bearer ${PREVIEW_API_TOKEN}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      "Content-Type": "application/json",
+    },
     body: JSON.stringify(body),
-  }, { service: "Forgejo", path });
+  }, { service: "GitHub", path });
 }
 if (operation === "state") {
   const pr = await request(`/pulls/${PR_NUMBER}`);
@@ -52,11 +58,12 @@ if (operation === "state") {
     ? "Pull requests from forks get no Cloudflare preview: CI builds the site and never runs fork code."
     : `[Open the Cloudflare preview](${url}) for commit \`${sha.slice(0, 12)}\`.`);
   const path = `/issues/${PR_NUMBER}/comments`;
-  const authors = ["forgejo-actions", "gitea-actions"];
+  // Keep the old bot logins so a comment written before the GitHub Actions move is updated in place.
+  const authors = ["github-actions[bot]", "github-actions", "forgejo-actions", "gitea-actions"];
   if (PREVIEW_API_USER !== "x-access-token") authors.push(PREVIEW_API_USER.toLowerCase());
   for (let page = 1; ; page++) {
     if (page > 100) throw new Error("Preview comment search exceeded 100 pages.");
-    const comments = await request(`${path}?limit=50&page=${page}`);
+    const comments = await request(`${path}?per_page=50&page=${page}`);
     const existing = comments.find(c => authors.includes(c.user?.login?.toLowerCase()) && c.body?.startsWith(marker));
     if (existing) {
       if (body !== existing.body) await request(`/issues/comments/${existing.id}`, "PATCH", { body });
@@ -81,11 +88,12 @@ if [[ $state == open && -n ${EXPECTED_PR_HEAD:-} && $head != "$EXPECTED_PR_HEAD"
 fi
 if [[ $source == fork ]]; then
   : "${fork_token:?Set the PREVIEW_REPO_TOKEN secret for fork previews.}"
-  git_user=${FORGEJO_REPOSITORY%%/*}
+  git_user=${GITHUB_REPOSITORY%%/*}
   repo_token=$fork_token
 fi
 unset fork_token
-owner="Cloudflare preview for $FORGEJO_REPOSITORY#$PR_NUMBER"
+owner="Cloudflare preview for $GITHUB_REPOSITORY#$PR_NUMBER"
+# Existing preview commits use this author. A new email would look like someone else's branch.
 bot_email=forgejo-actions@localhost
 remote="$repository.git"
 
